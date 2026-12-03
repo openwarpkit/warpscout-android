@@ -2,6 +2,7 @@ package warpscout
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -74,7 +75,8 @@ func (b *MobileBackend) Scan(ctx context.Context, input core.Account, scan core.
 	defer b.mu.Unlock()
 
 	started := time.Now().UTC()
-	autoI1 := scan.Protocol == core.ProtocolAWG && (scan.AWGAutoI1 == nil || *scan.AWGAutoI1)
+	autoI1 := (isAWGName(string(scan.Protocol)) || (scan.ThroughEndpoint != "" && isAWGName(string(scan.InnerProtocol)))) &&
+		(scan.AWGAutoI1 == nil || *scan.AWGAutoI1)
 	if autoI1 {
 		scan.AWGI1 = ""
 	}
@@ -135,8 +137,8 @@ func (b *MobileBackend) Scan(ctx context.Context, input core.Account, scan core.
 
 	results := mobileResults(ph.results)
 	selectedI1 := ""
-	if run.isAWG() || opts.proto == protoAWG {
-		selectedI1 = awgI1
+	if run.isAWG() || isAWGName(opts.proto) {
+		selectedI1 = i1OptionValue(awgI1)
 	}
 	return core.ScanReport{
 		AWGI1:       selectedI1,
@@ -176,6 +178,7 @@ func (b *MobileBackend) FindJunk(ctx context.Context, input core.Account, scan c
 	timeout := time.Duration(opts.timeoutSec) * time.Second
 	var best junkCandidate
 	var tested []core.JunkAttempt
+	candidates := findJunkI1Candidates(scan.AWGI1)
 	for attempt := 1; ; attempt++ {
 		if ctx.Err() != nil {
 			if best.total > 0 {
@@ -188,14 +191,13 @@ func (b *MobileBackend) FindJunk(ctx context.Context, input core.Account, scan c
 			return core.JunkProfile{}, failure
 		}
 		genJunkParams()
-		candidates := findJunkI1Candidates(scan.AWGI1)
 		for i1Index, i1 := range candidates {
 			awgI1, genI1Label = i1.chain, i1.label
 			current := core.JunkAttempt{
 				JunkCount: awgJc,
 				JunkMin:   awgJmin,
 				JunkMax:   awgJmax,
-				I1:        awgI1,
+				I1:        i1OptionValue(awgI1),
 			}
 			emitProgress(
 				sink,
@@ -429,9 +431,13 @@ func (b *MobileBackend) RenderConfig(input core.Account, endpoint core.EndpointR
 	}
 	switch format {
 	case core.ConfigWireGuard:
-		scan.Protocol = core.ProtocolWG
+		if scan.ThroughEndpoint == "" {
+			scan.Protocol = core.ProtocolWG
+		}
 	case core.ConfigAmneziaWG:
-		scan.Protocol = core.ProtocolAWG
+		if scan.ThroughEndpoint == "" && scan.Protocol != core.ProtocolAWG31 {
+			scan.Protocol = core.ProtocolAWG
+		}
 	case core.ConfigUSQUE:
 		if scan.Protocol != core.ProtocolMASQUEH2 {
 			scan.Protocol = core.ProtocolMASQUEH3
@@ -455,6 +461,21 @@ func (b *MobileBackend) RenderConfig(input core.Account, endpoint core.EndpointR
 	run, err := parseProto(opts.proto)
 	if err != nil {
 		return "", mobileFailure("invalid_protocol", err, false)
+	}
+	if opts.through != "" {
+		if a.Outer == nil || a.Outer.PrivateKey == "" || a.Outer.PeerPublicKey == "" {
+			return "", mobileFailure("invalid_account", errors.New("account is incomplete"), false)
+		}
+		through, err := parseEndpointSpec("throughEndpoint", opts.through)
+		if err != nil {
+			return "", mobileFailure("invalid_outer_endpoint", err, false)
+		}
+		outer = &nest{run: run, endpoint: through, label: fmt.Sprintf("%s (%s)", through, run.name)}
+		defer func() { outer = nil }()
+		run, err = parseProto(opts.innerProto)
+		if err != nil {
+			return "", mobileFailure("invalid_inner_protocol", err, false)
+		}
 	}
 	if run.isMASQUE() && masqueAcct == nil {
 		return "", mobileFailure("masque_account_missing", errors.New("account has no MASQUE device"), false)
@@ -545,11 +566,11 @@ func mobileScanOptions(scan core.ScanOptions) (options, error) {
 		}
 	}
 	if opts.through != "" {
-		if opts.proto != protoWG && opts.proto != protoAWG {
-			return options{}, mobileFailure("invalid_outer_protocol", errors.New("outer protocol must be wg or awg"), false)
+		if err := validateNestedProtocol("-proto", opts.proto); err != nil {
+			return options{}, mobileFailure("invalid_outer_protocol", err, false)
 		}
-		if opts.innerProto != protoWG && opts.innerProto != protoAWG {
-			return options{}, mobileFailure("invalid_inner_protocol", errors.New("inner protocol must be wg or awg"), false)
+		if err := validateNestedProtocol("-inner-proto", opts.innerProto); err != nil {
+			return options{}, mobileFailure("invalid_inner_protocol", err, false)
 		}
 		if _, err := parseEndpointSpec("throughEndpoint", opts.through); err != nil {
 			return options{}, mobileFailure("invalid_outer_endpoint", err, false)
@@ -579,13 +600,75 @@ func mobileScanOptions(scan core.ScanOptions) (options, error) {
 		return options{}, mobileFailure("invalid_junk_parameters", errors.New("invalid AmneziaWG junk parameters"), false)
 	}
 	if scan.AWGI1 != "" {
+		if !validMobileI1(scan.AWGI1) {
+			return options{}, mobileFailure("invalid_junk_parameters", errors.New("invalid AmneziaWG junk parameters"), false)
+		}
 		awgI1 = scan.AWGI1
+		if awgI1 == i1Keyword {
+			awgI1 = ""
+		}
 	}
 	if scan.MASQUESNI != "" {
 		masqueSNI = scan.MASQUESNI
 	}
 	masqueAttempts = positiveOr(scan.MASQUEAttempts, masqueDefaultAttempts)
 	return opts, nil
+}
+
+func validMobileI1(value string) bool {
+	if value == i1Keyword {
+		return true
+	}
+	if strings.ContainsAny(value, "\r\n\x00") {
+		return false
+	}
+	const maxUDPPayload = 65507
+	remaining := maxUDPPayload
+	for value = strings.TrimSpace(value); value != ""; {
+		tag, rest, closed := strings.Cut(value, ">")
+		if !closed || !strings.HasPrefix(tag, "<") {
+			return false
+		}
+		fields := strings.Fields(tag[1:])
+		if len(fields) == 0 || len(fields) > 2 {
+			return false
+		}
+		size := 0
+		switch fields[0] {
+		case "d", "ds":
+		case "t":
+			size = 4
+		case "b":
+			if len(fields) != 2 {
+				return false
+			}
+			raw := strings.TrimPrefix(fields[1], "0x")
+			size = hex.DecodedLen(len(raw))
+			if size == 0 || size > remaining {
+				return false
+			}
+			if _, err := hex.DecodeString(raw); err != nil {
+				return false
+			}
+		case "r", "rc", "rd", "dz":
+			if len(fields) != 2 {
+				return false
+			}
+			n, err := strconv.Atoi(fields[1])
+			if err != nil || n < 0 {
+				return false
+			}
+			size = n
+		default:
+			return false
+		}
+		if size > remaining {
+			return false
+		}
+		remaining -= size
+		value = strings.TrimSpace(rest)
+	}
+	return remaining < maxUDPPayload
 }
 
 func mobileAccount(input core.Account) (account, error) {
@@ -676,13 +759,14 @@ func durationMilliseconds(value time.Duration) float64 {
 }
 
 func junkProfile(candidate junkCandidate, tested []core.JunkAttempt) core.JunkProfile {
+	i1 := i1OptionValue(candidate.i1)
 	for index := range tested {
 		attempt := &tested[index]
 		attempt.Selected = attempt.Completed &&
 			attempt.JunkCount == candidate.jc &&
 			attempt.JunkMin == candidate.jmin &&
 			attempt.JunkMax == candidate.jmax &&
-			attempt.I1 == candidate.i1 &&
+			attempt.I1 == i1 &&
 			attempt.Working == candidate.working &&
 			attempt.Total == candidate.total
 	}
@@ -690,7 +774,7 @@ func junkProfile(candidate junkCandidate, tested []core.JunkAttempt) core.JunkPr
 		JunkCount: candidate.jc,
 		JunkMin:   candidate.jmin,
 		JunkMax:   candidate.jmax,
-		I1:        candidate.i1,
+		I1:        i1,
 		Tested:    tested,
 	}
 }

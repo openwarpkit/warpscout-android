@@ -23,6 +23,7 @@ type Protocol string
 const (
 	ProtocolWG       Protocol = "wg"
 	ProtocolAWG      Protocol = "awg"
+	ProtocolAWG31    Protocol = "awg31"
 	ProtocolMASQUEH3 Protocol = "masque"
 	ProtocolMASQUEH2 Protocol = "masque-h2"
 )

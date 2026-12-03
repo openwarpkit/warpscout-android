@@ -230,7 +230,7 @@ func mihomoAddr(v4, v6 string, ipv6 bool) kv {
 // already picked the single best one, and the name would go stale on the next scan.
 func mihomoName(run protoRun) string {
 	switch run.kind {
-	case kindAWG:
+	case kindAWG, kindAWG31:
 		return "AWG WARP"
 	case kindMASQUE:
 		return "MASQUE H3 WARP"
