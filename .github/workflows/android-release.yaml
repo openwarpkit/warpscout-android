@@ -28,7 +28,7 @@ jobs:
       - name: Fetch recorded upstream tag
         run: |
           git remote add upstream https://github.com/vernette/warpscout.git
-          UPSTREAM_TAG=$(sed -n 's/^- Upstream tag: `\([^`]*\)`.*/\1/p' UPSTREAM.md)
+          UPSTREAM_TAG=$(sed -n 's/^- Upstream tag: `\([^`]*\)`.*/\1/p' docs/development/UPSTREAM.md)
           git fetch --no-tags upstream "refs/tags/$UPSTREAM_TAG:refs/tags/$UPSTREAM_TAG"
       - name: Resolve version
         id: version
@@ -48,8 +48,8 @@ jobs:
             VERSION_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
             PUBLISH_RELEASE=true
           fi
-          UPSTREAM_TAG=$(sed -n 's/^- Upstream tag: `\([^`]*\)`.*/\1/p' UPSTREAM.md)
-          UPSTREAM_COMMIT=$(sed -n 's/^- Upstream commit: `\([^`]*\)`.*/\1/p' UPSTREAM.md)
+          UPSTREAM_TAG=$(sed -n 's/^- Upstream tag: `\([^`]*\)`.*/\1/p' docs/development/UPSTREAM.md)
+          UPSTREAM_COMMIT=$(sed -n 's/^- Upstream commit: `\([^`]*\)`.*/\1/p' docs/development/UPSTREAM.md)
           test -n "$UPSTREAM_TAG"
           [[ "$UPSTREAM_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           {
@@ -134,7 +134,7 @@ jobs:
           find android/app/build/outputs/apk/release -name '*armeabi-v7a-release*.apk' -exec cp {} "dist/warpscout-android_${VERSION}_armeabi-v7a.apk" \;
           find android/app/build/outputs/apk/release -name '*x86_64-release*.apk' -exec cp {} "dist/warpscout-android_${VERSION}_x86_64.apk" \;
           find android/app/build/outputs/apk/release -name '*universal-release*.apk' -exec cp {} "dist/warpscout-android_${VERSION}_universal.apk" \;
-          cp THIRD_PARTY_NOTICES.md dist/
+          cp docs/legal/THIRD_PARTY_NOTICES.md dist/
           cp android/app/build/outputs/mapping/release/mapping.txt symbols/R8-mapping.txt
       - name: Verify signatures
         if: env.PUBLISH_RELEASE == 'true'
@@ -225,9 +225,9 @@ jobs:
           RANGE="${PREVIOUS:+$PREVIOUS..}${GITHUB_REF_NAME}"
           NOTE=$(git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME")
           {
-            printf 'Upstream core: `%s` (`%s`)\n\n' "$WARPSCOUT_UPSTREAM_TAG" "$WARPSCOUT_UPSTREAM_COMMIT"
+            printf 'Upstream core / Версия ядра: `%s` (`%s`)\n\n' "$WARPSCOUT_UPSTREAM_TAG" "$WARPSCOUT_UPSTREAM_COMMIT"
             [ -n "$NOTE" ] && printf '%s\n\n' "$NOTE"
-            printf '## Commits\n\n'
+            printf '## Commits / Коммиты\n\n'
             git -P log --no-merges \
               --pretty="- %s ([\`%h\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/%H))" \
               "$RANGE" -- android mobileapi core internal/warpscout scripts .github/workflows/android-release.yaml

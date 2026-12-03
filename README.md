@@ -132,7 +132,7 @@ Original author: Nikita S. (@vernette)
 
 This repository is not an official Android release maintained by the upstream author.
 
-Репозиторий сохраняет исходную Git-историю и лицензию. Правила синхронизации и текущая базовая ревизия указаны в [UPSTREAM.md](UPSTREAM.md).
+Репозиторий сохраняет исходную Git-историю и лицензию. Правила синхронизации и текущая базовая ревизия указаны в [UPSTREAM.md](docs/development/UPSTREAM.md).
 
 - [Обход блокировок](docs/ru/blocking.md) - маскировка AmneziaWG, `-gen-i1`, junk-пакеты, `find-junk`, [параметры AmneziaWG 3.1 (`-p awg31`)](docs/ru/blocking.md#amneziawg-31--p-awg31)
 
@@ -154,7 +154,7 @@ OpenWarpKit поддерживает Android-приложение и измен�
 
 Android-интеграция использует [Go Mobile](https://pkg.go.dev/golang.org/x/mobile/cmd/gomobile), [Jetpack Compose](https://developer.android.com/compose), [Hilt](https://developer.android.com/training/dependency-injection/hilt-android), [Room](https://developer.android.com/training/data-storage/room) и [DataStore](https://developer.android.com/topic/libraries/architecture/datastore).
 
-Уведомления о распространяемых зависимостях находятся в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Уведомления о распространяемых зависимостях находятся в [THIRD_PARTY_NOTICES.md](docs/legal/THIRD_PARTY_NOTICES.md).
 
 ## Лицензия
 

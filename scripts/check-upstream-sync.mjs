@@ -88,7 +88,7 @@ if (!bridge.includes("core.New(warpscout.NewMobileBackend())")) {
   failures.push("mobileapi must use the WARPSCOUT mobile backend");
 }
 
-const upstream = read("UPSTREAM.md");
+const upstream = read("docs/development/UPSTREAM.md");
 const upstreamTag = match(upstream, /^- Upstream tag: `([^`]+)`/m, "UPSTREAM.md tag");
 const upstreamCommit = match(upstream, /^- Upstream commit: `([0-9a-f]{40})`/m, "UPSTREAM.md commit");
 

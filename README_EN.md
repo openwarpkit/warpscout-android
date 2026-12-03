@@ -132,7 +132,7 @@ Original author: Nikita S. (@vernette)
 
 This repository is not an official Android release maintained by the upstream author.
 
-The repository preserves the original Git history and license. Upstream synchronization rules and the current base revision are recorded in [UPSTREAM.md](UPSTREAM.md).
+The repository preserves the original Git history and license. Upstream synchronization rules and the current base revision are recorded in [UPSTREAM.md](docs/development/UPSTREAM.md).
 
 - [Getting past blocking](docs/en/blocking.md) - AmneziaWG obfuscation, `-gen-i1`, junk packets, `find-junk`, [AmneziaWG 3.1 parameters (`-p awg31`)](docs/en/blocking.md#amneziawg-31--p-awg31)
 
@@ -154,7 +154,7 @@ Original WARPSCOUT credits are preserved with direct links:
 
 Android integration uses [Go Mobile](https://pkg.go.dev/golang.org/x/mobile/cmd/gomobile), [Jetpack Compose](https://developer.android.com/compose), [Hilt](https://developer.android.com/training/dependency-injection/hilt-android), [Room](https://developer.android.com/training/data-storage/room), and [DataStore](https://developer.android.com/topic/libraries/architecture/datastore).
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for distributed dependency notices.
+See [THIRD_PARTY_NOTICES.md](docs/legal/THIRD_PARTY_NOTICES.md) for distributed dependency notices.
 
 ## License
 

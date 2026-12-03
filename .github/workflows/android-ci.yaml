@@ -28,7 +28,7 @@ jobs:
       - name: Fetch recorded upstream tag
         run: |
           git remote add upstream https://github.com/vernette/warpscout.git
-          UPSTREAM_TAG=$(sed -n 's/^- Upstream tag: `\([^`]*\)`.*/\1/p' UPSTREAM.md)
+          UPSTREAM_TAG=$(sed -n 's/^- Upstream tag: `\([^`]*\)`.*/\1/p' docs/development/UPSTREAM.md)
           git fetch --no-tags upstream "refs/tags/$UPSTREAM_TAG:refs/tags/$UPSTREAM_TAG"
       - name: Go tests and CLI regression tests
         run: |
@@ -128,8 +128,8 @@ jobs:
           globs: |
             README.md
             README_EN.md
-            UPSTREAM.md
-            THIRD_PARTY_NOTICES.md
+            docs/development/UPSTREAM.md
+            docs/legal/THIRD_PARTY_NOTICES.md
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
         with:
-          args: --no-progress --exclude-path go.sum README.md README_EN.md UPSTREAM.md THIRD_PARTY_NOTICES.md
+          args: --no-progress --exclude-path go.sum README.md README_EN.md docs/development/UPSTREAM.md docs/legal/THIRD_PARTY_NOTICES.md
