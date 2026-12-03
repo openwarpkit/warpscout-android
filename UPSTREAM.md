@@ -7,11 +7,9 @@
 
 ## Current base
 
-- Upstream tag: `v0.17.0`
-- Upstream commit: `cd585e71022beccd242e10ee97c1a870fdadafc9`
+- Upstream tag: `v0.18.0`
+- Upstream commit: `484fdf9a8e022a0a06fc451b8906057788cfa256`
 - Upstream branch: `master`
-
-The current base includes the documentation commit after upstream tag `v0.17.0`.
 
 ## Branch roles
 

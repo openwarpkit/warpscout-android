@@ -260,10 +260,10 @@ func awg31Specs() []flagSpec {
 
 func addAWG31Flags(fs *flag.FlagSet) {
 	for _, p := range awg31Ranges {
-		fs.StringVar(&p.value, p.flag, "", "")
+		fs.StringVar(&p.value, p.flag, p.value, "")
 	}
 	fs.BoolVar(&awgDisableCookies, "disable-cookies", false, "")
-	fs.BoolVar(&awgRandomTrailers, "random-trailers", false, "")
+	fs.BoolVar(&awgRandomTrailers, "random-trailers", awgRandomTrailers, "")
 }
 
 func addI1GenFlags(fs *flag.FlagSet, o *options) {
@@ -325,6 +325,7 @@ func setupRegisterFlags(fs *flag.FlagSet, o *options) {
 
 func setupFindJunkFlags(fs *flag.FlagSet, o *options) {
 	addNetFlags(fs, o)
+	fs.StringVar(&awgI1, "i1", awgI1, "")
 	addI1GenFlags(fs, o)
 	intFlag(fs, &o.tunnelParallel, defaultTunnelJobs, "jt", "tunnel-jobs")
 	intFlagValidate(fs, &o.perSubnet, findJunkSample, "n", "sample", validateSample)
@@ -437,8 +438,8 @@ func validateThrough(fs *flag.FlagSet, o options) {
 		return
 	}
 	for _, f := range []struct{ name, value string }{{"-proto", o.proto}, {"-inner-proto", o.innerProto}} {
-		if f.value != protoWG && !isAWGName(f.value) {
-			fmt.Fprintf(os.Stderr, "-through nests two WireGuard tunnels: %s must be %s, %s or %s, not %q\n", f.name, protoWG, protoAWG, protoAWG31, f.value)
+		if err := validateNestedProtocol(f.name, f.value); err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
 		}
 	}
@@ -446,6 +447,13 @@ func validateThrough(fs *flag.FlagSet, o options) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+}
+
+func validateNestedProtocol(name, value string) error {
+	if value == protoWG || isAWGName(value) {
+		return nil
+	}
+	return fmt.Errorf("-through nests two WireGuard tunnels: %s must be %s, %s or %s, not %q", name, protoWG, protoAWG, protoAWG31, value)
 }
 
 // Every inner tunnel shares the one outer device and its one netstack, and that

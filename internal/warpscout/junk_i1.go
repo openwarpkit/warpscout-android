@@ -86,8 +86,18 @@ const (
 		">"
 )
 
+func i1OptionValue(chain string) string {
+	if chain == "" {
+		return i1Keyword
+	}
+	return chain
+}
+
 func findJunkI1Candidates(custom string) []i1Candidate {
-	if custom != "" && custom != i1Default {
+	if custom == i1Keyword {
+		return []i1Candidate{{}}
+	}
+	if custom != "" {
 		return []i1Candidate{{chain: custom}}
 	}
 	return []i1Candidate{

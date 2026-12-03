@@ -46,9 +46,14 @@ func runFindJunk(ctx context.Context, opts options, run protoRun, timeout time.D
 	fmt.Fprintln(os.Stderr)
 
 	var best junkCandidate
+	customI1 := ""
+	if opts.i1Explicit {
+		customI1 = i1OptionValue(awgI1)
+	}
+	fixedCandidates := findJunkI1Candidates(customI1)
 	for attempt := 1; ctx.Err() == nil; attempt++ {
 		genJunkParams()
-		candidates := findJunkI1Candidates("")
+		candidates := fixedCandidates
 		if opts.genI1 != "" {
 			chain, label, err := genI1(opts.genI1, opts.i1Host)
 			if err != nil {

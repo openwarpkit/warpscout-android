@@ -114,12 +114,12 @@ func base64ToHex(b64 string) (string, error) {
 
 type awgRange struct {
 	flag, uapi, conf, mihomo, help string
-	value                  string
+	value                          string
 }
 
 // HeaderProtectionKey is omitted: it encrypts the headers, so the peer must hold the key.
 var awg31Ranges = []*awgRange{
-	{flag: "padding", uapi: "content_padding_addition", conf: "ContentPaddingAddition", mihomo: "content-padding-addition", help: "random bytes appended inside every data packet"},
+	{flag: "padding", uapi: "content_padding_addition", conf: "ContentPaddingAddition", mihomo: "content-padding-addition", help: "random bytes appended inside every data packet", value: awg31DefaultPadding},
 	{flag: "rekey-after", uapi: "rekey_after_time", conf: "RekeyAfterTime", mihomo: "rekey-after-time", help: "seconds before a session re-handshakes"},
 	{flag: "rekey-timeout", uapi: "rekey_timeout", conf: "RekeyTimeout", mihomo: "rekey-timeout", help: "seconds to wait for a handshake answer before retrying"},
 	{flag: "reject-after", uapi: "reject_after_time", conf: "RejectAfterTime", mihomo: "reject-after-time", help: "seconds after which a session's keys are refused"},
@@ -127,7 +127,12 @@ var awg31Ranges = []*awgRange{
 	{flag: "max-handshakes", uapi: "max_handshake_attempts", conf: "MaxHandshakeAttempts", mihomo: "max-handshake-attempts", help: "handshake retries before giving up"},
 }
 
-var awgDisableCookies, awgRandomTrailers bool
+const awg31DefaultPadding = "16-128"
+
+var (
+	awgDisableCookies bool
+	awgRandomTrailers = true
+)
 
 func baseUAPI(run protoRun) (string, error) {
 	privHex, err := base64ToHex(warpPrivateKey)
@@ -156,7 +161,8 @@ func baseUAPI(run protoRun) (string, error) {
 		}
 		if awgRandomTrailers {
 			fmt.Fprintf(&b, "random_trailers=true\n")
-		}	}
+		}
+	}
 	return b.String(), nil
 }
 
