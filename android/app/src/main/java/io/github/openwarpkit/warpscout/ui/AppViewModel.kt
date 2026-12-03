@@ -99,12 +99,11 @@ class AppViewModel @Inject constructor(
     )
     val updateDownloadState = updateDownloadController.state
     private var updateMonitorJob: Job? = null
+    private var updateStartJob: Job? = null
 
     private val mutableExportError = MutableStateFlow<String?>(null)
     val exportError: StateFlow<String?> = mutableExportError.asStateFlow()
 
-    private val mutableConfigDocument = MutableStateFlow<Result<ConfigDocument>?>(null)
-    val configDocument: StateFlow<Result<ConfigDocument>?> = mutableConfigDocument.asStateFlow()
 
     private val mutableToolScanProfile = MutableStateFlow<ToolScanProfile?>(null)
     val toolScanProfile: StateFlow<ToolScanProfile?> = mutableToolScanProfile.asStateFlow()
@@ -163,7 +162,6 @@ class AppViewModel @Inject constructor(
 
     fun removeProfile(number: Int) = changeProfile {
         accountStore.remove(number)
-        mutableConfigDocument.value = null
         mutableHasAccount.value = accountStore.profiles.value.entries.isNotEmpty()
     }
 
@@ -186,10 +184,10 @@ class AppViewModel @Inject constructor(
             .put("timeoutSec", 2)
             .put("ipv6", false)
             .toString()
-        operations.start(OperationRequest("register", payload))
+        start(OperationRequest("register", payload))
     }
 
-    fun start(request: OperationRequest): Boolean = operations.start(request)
+    fun start(request: OperationRequest): Boolean = updateStartJob?.isActive != true && operations.start(request)
 
     fun stop() = operations.stop()
 
@@ -239,10 +237,17 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch { updateStateStore.dismissAutomatically(System.currentTimeMillis()) }
     }
 
-    fun startUpdate() {
-        if (operation.value.running || updateDownloadState.value !is UpdateDownloadState.Idle) return
-        viewModelScope.launch {
+    fun showUpdatePrompt() {
+        if (updateDownloadState.value is UpdateDownloadState.Idle) {
+            mutableUpdatePrompt.value = storedUpdate.value.availableUpdate
+        }
+    }
+
+    fun startUpdate(confirmedScan: Long?) {
+        if (updateStartJob?.isActive == true || updateDownloadState.value !is UpdateDownloadState.Idle) return
+        updateStartJob = viewModelScope.launch {
             val update = updateStateStore.snapshot().availableUpdate ?: return@launch
+            if (!operations.prepareForUpdate(confirmedScan) || updateDownloadState.value !is UpdateDownloadState.Idle) return@launch
             mutableUpdatePrompt.value = null
             updateNotifier.cancelAvailable()
             if (updateDownloadController.start(update)) startUpdateMonitor()
@@ -290,6 +295,37 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { exportManager.openReport(item) }
                 .onFailure { mutableExportError.value = it.message }
+        }
+    }
+
+    suspend fun renderConfig(item: HistoryEntity, format: String, endpoint: String?): ConfigDocument =
+        exportManager.renderConfig(item, format, endpoint)
+
+    suspend fun renderPlainReport(item: HistoryEntity): TextDocument = exportManager.renderPlainReport(item)
+
+    fun saveReportConfig(historyId: Long, format: String, endpoint: String?, uri: Uri, errorMessage: String) {
+        saveHistoryDocument(historyId, errorMessage) { item ->
+            exportManager.saveConfig(renderConfig(item, format, endpoint), uri)
+        }
+    }
+
+    fun savePlainReport(historyId: Long, uri: Uri, errorMessage: String) {
+        saveHistoryDocument(historyId, errorMessage) { item ->
+            exportManager.saveText(renderPlainReport(item), uri)
+        }
+    }
+
+    private fun saveHistoryDocument(historyId: Long, errorMessage: String, save: suspend (HistoryEntity) -> Unit) {
+        if (operation.value.running) return
+        mutableExportError.value = null
+        viewModelScope.launch {
+            try {
+                save(requireNotNull(historyDao.find(historyId)))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableExportError.value = errorMessage
+            }
         }
     }
 
@@ -364,15 +400,6 @@ class AppViewModel @Inject constructor(
         if (mutableHistoryScanProfile.value == profile) mutableHistoryScanProfile.value = null
     }
 
-    fun loadConfig(item: HistoryEntity, format: String) {
-        if (operation.value.running) return
-        mutableExportError.value = null
-        mutableConfigDocument.value = null
-        viewModelScope.launch {
-            mutableConfigDocument.value = runCatching { exportManager.renderConfig(item, format) }
-        }
-    }
-
     fun shareConfig(document: ConfigDocument) {
         mutableExportError.value = null
         viewModelScope.launch {
@@ -403,7 +430,6 @@ class AppViewModel @Inject constructor(
                 updateNotifier.cancelAll()
             }.onSuccess {
                 operations.clearFinished()
-                mutableConfigDocument.value = null
                 mutableToolScanProfile.value = null
                 mutableHistoryScanProfile.value = null
                 mutableUpdateResult.value = null

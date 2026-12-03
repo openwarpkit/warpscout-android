@@ -1,9 +1,12 @@
 package io.github.openwarpkit.warpscout.ui
 
-import android.content.Intent
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -11,43 +14,59 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Build
+import io.github.openwarpkit.warpscout.ui.components.ScanGlyph
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.OperationState
 import io.github.openwarpkit.warpscout.data.UpdateDownloadState
-import io.github.openwarpkit.warpscout.ui.components.ScanOperationDock
-import io.github.openwarpkit.warpscout.ui.components.SocksOperationDock
+import io.github.openwarpkit.warpscout.ui.components.ScanProgressScreen
 import io.github.openwarpkit.warpscout.ui.screen.AboutScreen
 import io.github.openwarpkit.warpscout.ui.screen.ConfigScreen
 import io.github.openwarpkit.warpscout.ui.screen.HistoryScreen
@@ -68,24 +87,18 @@ private data class Destination(
 )
 
 private val destinations = listOf(
-    Destination("scan", R.string.nav_scan, Icons.Outlined.Search),
+    Destination("scan", R.string.nav_scan, ScanGlyph),
     Destination("history", R.string.nav_history, Icons.Outlined.History),
     Destination("tools", R.string.nav_tools, Icons.Outlined.Build),
     Destination("settings", R.string.nav_settings, Icons.Outlined.Settings)
 )
 
-private val PhoneNavigationIconSize = 30.dp
+internal enum class ScanControlAction { Start, Stop, Unavailable }
 
-internal enum class OperationDockKind {
-    None,
-    Progress,
-    Socks
-}
-
-internal fun operationDockKind(state: OperationState): OperationDockKind = when {
-    state.operation in setOf("scan", "find-junk", "find-sni") -> OperationDockKind.Progress
-    state.operation == "socks" && state.running && state.localPort != null -> OperationDockKind.Socks
-    else -> OperationDockKind.None
+internal fun scanControlAction(state: OperationState): ScanControlAction = when {
+    !state.running -> ScanControlAction.Start
+    state.isScan || state.operation == "socks" -> ScanControlAction.Stop
+    else -> ScanControlAction.Unavailable
 }
 
 @Composable
@@ -114,7 +127,7 @@ fun WarpScoutApp(viewModel: AppViewModel = hiltViewModel()) {
                     updatePrompt?.let { update ->
                         UpdateAvailableSheet(
                             update = update,
-                            updateEnabled = !operation.running,
+                            operation = operation,
                             onUpdate = viewModel::startUpdate,
                             onDismiss = viewModel::dismissUpdatePrompt
                         )
@@ -146,99 +159,110 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 private fun MainNavigation(viewModel: AppViewModel) {
     val navController = rememberNavController()
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = backStackEntry?.destination
-    val selectedPrimaryRoute = primaryRouteFor(currentDestination?.route)
+    val entry by navController.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
     val operation by viewModel.operation.collectAsStateWithLifecycle()
-    val historyNavigationState = remember { HistoryNavigationState() }
-    val openLatestHistory = {
-        operation.historyId?.let { historyId ->
-            val request = historyNavigationState.openCompletedScan(historyId)
-            navController.navigateToHistoryRoot(request)
+    var scanAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val registerScanAction = remember { { action: (() -> Unit)? -> scanAction = action } }
+    var pendingStart by remember { mutableStateOf(false) }
+    var toolDetail by rememberSaveable { mutableStateOf(false) }
+    var shownScan by rememberSaveable { mutableLongStateOf(-1L) }
+
+    LaunchedEffect(route, pendingStart, scanAction) {
+        if (route == SCAN_ROUTE && pendingStart && scanAction != null) {
+            pendingStart = false
+            if (!viewModel.operation.value.running) scanAction?.invoke()
         }
-        Unit
+    }
+    LaunchedEffect(operation.operation, operation.startedAt, operation.running) {
+        if (operation.running && operation.operation == "scan" && shownScan != operation.startedAt) {
+            shownScan = operation.startedAt
+            navController.navigate("scan-progress") { launchSingleTop = true }
+        }
+    }
+    val startOrStop = {
+        val current = viewModel.operation.value
+        when (scanControlAction(current)) {
+            ScanControlAction.Stop -> viewModel.stop()
+            ScanControlAction.Start -> {
+                pendingStart = true
+                if (route != SCAN_ROUTE) navController.navigatePrimary(SCAN_ROUTE)
+            }
+            ScanControlAction.Unavailable -> Unit
+        }
+    }
+    val navigate: (String) -> Unit = { target ->
+        pendingStart = false
+        if (target == SCAN_ROUTE && operation.operation == "scan" && operation.running) {
+            navController.navigate("scan-progress") { launchSingleTop = true }
+        } else {
+            navController.navigatePrimary(target)
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val expanded = maxWidth >= 720.dp
-        if (expanded) {
-            Row(Modifier.fillMaxSize()) {
-                NavigationRail(
-                    modifier = Modifier.fillMaxHeight(),
-                    containerColor = MaterialTheme.colorScheme.background
-                ) {
-                    destinations.forEach { destination ->
-                        val selected = selectedPrimaryRoute == destination.route
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { navController.navigatePrimary(destination.route) },
-                            icon = { Icon(destination.icon, contentDescription = null) },
-                            label = { androidx.compose.material3.Text(stringResource(destination.label)) }
-                        )
-                    }
-                }
-                Box(Modifier.weight(1f)) {
-                    AppNavHost(
-                        viewModel,
-                        navController,
-                        historyNavigationState.pendingFocus,
-                        { request -> historyNavigationState.consumeFocus(request) }
-                    )
-                    OperationDock(
-                        state = operation,
-                        onStop = viewModel::stop,
-                        onDismiss = viewModel::dismissOperation,
-                        onOpenHistory = openLatestHistory,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
+        val wide = maxWidth >= 720.dp
+        val showBar = route?.startsWith("config/") != true && !(route == "tools" && toolDetail)
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (!wide && showBar) {
+                    CompactNavigation(primaryRouteFor(route), operation, navigate, startOrStop)
                 }
             }
-        } else {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.onBackground,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                bottomBar = {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 0.dp
-                    ) {
+        ) { padding ->
+            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                if (wide) {
+                    NavigationRail(header = { ScanControl(operation, startOrStop) }) {
                         destinations.forEach { destination ->
-                            val selected = selectedPrimaryRoute == destination.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navController.navigatePrimary(destination.route) },
-                                icon = {
-                                    Icon(
-                                        destination.icon,
-                                        contentDescription = stringResource(destination.label),
-                                        modifier = Modifier.size(PhoneNavigationIconSize)
-                                    )
-                                }
+                            NavigationRailItem(
+                                selected = primaryRouteFor(route) == destination.route,
+                                onClick = { navigate(destination.route) },
+                                icon = { Icon(destination.icon, null) },
+                                label = { Text(stringResource(destination.label)) }
                             )
                         }
                     }
                 }
-            ) { padding ->
+                AppNavHost(viewModel, navController, registerScanAction, { toolDetail = it })
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactNavigation(
+    selectedRoute: String?,
+    operation: OperationState,
+    navigate: (String) -> Unit,
+    startOrStop: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 6.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp).selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            destinations.forEachIndexed { index, destination ->
+                if (index == 2) ScanControl(operation, startOrStop)
+                val selected = selectedRoute == destination.route
                 Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .consumeWindowInsets(padding)
+                    Modifier.weight(1f).fillMaxHeight().selectable(selected, role = Role.Tab) { navigate(destination.route) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    AppNavHost(
-                        viewModel,
-                        navController,
-                        historyNavigationState.pendingFocus,
-                        { request -> historyNavigationState.consumeFocus(request) }
-                    )
-                    OperationDock(
-                        state = operation,
-                        onStop = viewModel::stop,
-                        onDismiss = viewModel::dismissOperation,
-                        onOpenHistory = openLatestHistory,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                    ) {
+                        Box(Modifier.size(48.dp, 38.dp), contentAlignment = Alignment.Center) {
+                            Icon(destination.icon, stringResource(destination.label), Modifier.size(20.dp))
+                        }
+                    }
                 }
             }
         }
@@ -246,27 +270,22 @@ private fun MainNavigation(viewModel: AppViewModel) {
 }
 
 @Composable
-private fun OperationDock(
-    state: OperationState,
-    onStop: () -> Unit,
-    onDismiss: () -> Unit,
-    onOpenHistory: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    when (operationDockKind(state)) {
-        OperationDockKind.Progress -> ScanOperationDock(
-            state = state,
-            onStop = onStop,
-            onDismiss = onDismiss,
-            onOpenHistory = onOpenHistory,
-            modifier = modifier
-        )
-        OperationDockKind.Socks -> SocksOperationDock(
-            state = state,
-            onStop = onStop,
-            modifier = modifier
-        )
-        OperationDockKind.None -> Unit
+private fun ScanControl(operation: OperationState, onClick: () -> Unit) {
+    val action = scanControlAction(operation)
+    FilledIconButton(
+        onClick = onClick,
+        enabled = action != ScanControlAction.Unavailable,
+        modifier = Modifier.size(50.dp),
+        shape = CircleShape
+    ) {
+        if (action == ScanControlAction.Stop) {
+            Box(contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(35.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                Icon(Icons.Filled.Stop, stringResource(R.string.stop_operation), Modifier.size(18.dp))
+            }
+        } else {
+            Icon(Icons.Filled.PlayArrow, stringResource(R.string.start_scan), Modifier.size(24.dp))
+        }
     }
 }
 
@@ -274,23 +293,39 @@ private fun OperationDock(
 private fun AppNavHost(
     viewModel: AppViewModel,
     navController: androidx.navigation.NavHostController,
-    historyFocusRequest: HistoryFocusRequest?,
-    onHistoryFocusConsumed: (HistoryFocusRequest) -> Unit
+    registerScanAction: ((() -> Unit)?) -> Unit,
+    onToolDetail: (Boolean) -> Unit
 ) {
     NavHost(navController = navController, startDestination = SCAN_ROUTE) {
-        composable(SCAN_ROUTE) { ScanScreen(viewModel) }
+        composable(SCAN_ROUTE) { ScanScreen(viewModel, registerScanAction) }
+        composable("scan-progress") {
+            val state by viewModel.operation.collectAsStateWithLifecycle()
+            val history by viewModel.history.collectAsStateWithLifecycle()
+            val item = history.firstOrNull { it.id == state.historyId }
+            if (state.operation != "scan") {
+                LaunchedEffect(Unit) { navController.navigatePrimary(SCAN_ROUTE) }
+                return@composable
+            }
+            ScanProgressScreen(
+                state = state,
+                finishedAt = item?.finishedAt,
+                status = item?.status,
+                onBack = { navController.navigatePrimary(SCAN_ROUTE) },
+                onOpenReport = { state.historyId?.let { navController.navigate("report/$it") } }
+            )
+        }
+
         composable("history") {
             HistoryScreen(
                 viewModel = viewModel,
-                focusRequest = historyFocusRequest,
-                onFocusConsumed = onHistoryFocusConsumed,
                 onOpenReport = { historyId -> navController.navigate("report/$historyId") }
             )
         }
         composable("tools") {
             ToolsScreen(
                 viewModel = viewModel,
-                onOpenScan = { navController.navigatePrimary("scan") }
+                onOpenScan = { navController.navigatePrimary("scan") },
+                onDetailVisibilityChange = onToolDetail
             )
         }
         composable("settings") {
@@ -306,11 +341,18 @@ private fun AppNavHost(
                     historyId = historyId,
                     onBack = { navController.popBackStack() },
                     onUseForScan = { navController.navigatePrimary(SCAN_ROUTE) },
-                    onViewConfig = { format -> navController.navigate("config/$historyId/$format") }
+                    onViewConfig = { format, endpoint -> navController.navigate("config/$historyId/$format?endpoint=${Uri.encode(endpoint)}") }
                 )
             }
         }
-        composable("config/{historyId}/{format}") { entry ->
+        composable(
+            "config/{historyId}/{format}?endpoint={endpoint}",
+            arguments = listOf(navArgument("endpoint") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            })
+        ) { entry ->
             val historyId = entry.arguments?.getString("historyId")?.toLongOrNull()
             val format = entry.arguments?.getString("format")
             if (historyId != null && format != null) {
@@ -318,6 +360,7 @@ private fun AppNavHost(
                     viewModel = viewModel,
                     historyId = historyId,
                     format = format,
+                    endpoint = entry.arguments?.getString("endpoint"),
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -326,7 +369,7 @@ private fun AppNavHost(
 }
 
 private fun primaryRouteFor(route: String?): String? = when {
-    route == SCAN_ROUTE -> SCAN_ROUTE
+    route == SCAN_ROUTE || route == "scan-progress" -> SCAN_ROUTE
     route == "history" -> "history"
     route == "tools" -> "tools"
     route == "settings" -> "settings"
@@ -342,14 +385,5 @@ private fun androidx.navigation.NavHostController.navigatePrimary(route: String)
         popUpTo(graph.startDestinationId) { saveState = options.savePoppedState }
         launchSingleTop = true
         restoreState = options.restoreState
-    }
-}
-
-private fun androidx.navigation.NavHostController.navigateToHistoryRoot(request: HistoryNavigationRequest) {
-    if (request.clearSavedHistory) clearBackStack(request.destination)
-    navigate(request.destination) {
-        popUpTo(graph.startDestinationId) { saveState = request.savePoppedState }
-        launchSingleTop = true
-        restoreState = request.restoreState
     }
 }

@@ -1,5 +1,9 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
+import io.github.openwarpkit.warpscout.ui.components.connectedShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.Shape
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -7,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,8 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -30,16 +33,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,46 +75,39 @@ fun ProfilesScreen(viewModel: AppViewModel, onBack: () -> Unit) {
     var deleting by rememberSaveable { mutableStateOf<Int?>(null) }
     val enabled = !operation.running
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text(stringResource(R.string.warp_profiles)) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.navigate_up))
+    RedesignScaffold(stringResource(R.string.warp_profiles), onBack) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                item {
+                    GroupTitle(stringResource(R.string.current_profile))
+                    ProfileFeedback(viewModel)
+                }
+                items(profiles.entries, key = { it.number }) { profile ->
+                    if (editing == profile.number) {
+                        RenameProfileRow(profile, enabled, onCancel = { editing = null }, onSave = { name ->
+                            viewModel.renameProfile(profile.number, name)
+                            editing = null
+                        })
+                    } else {
+                        ProfileRow(profile, profiles.current == profile.number, enabled,
+                            onSelect = {
+                                if (profiles.current != profile.number) viewModel.selectProfile(profile.number)
+                                onBack()
+                            },
+                            onRename = { editing = profile.number },
+                            onDelete = { deleting = profile.number },
+                            shape = connectedShape(profile == profiles.entries.first(), profile == profiles.entries.last())
+                        )
+                    }
                 }
             }
-        )
-    }) { insets ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(insets),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = viewModel::registerAccount, enabled = enabled) { Text(stringResource(R.string.create_account)) }
-                    OutlinedButton(onClick = {
-                        importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                    }, enabled = enabled) { Text(stringResource(R.string.import_account)) }
-                }
-                ProfileFeedback(viewModel)
-            }
-            items(profiles.entries, key = { it.number }) { profile ->
-                if (editing == profile.number) {
-                    RenameProfileRow(profile, enabled, onCancel = { editing = null }, onSave = { name ->
-                        viewModel.renameProfile(profile.number, name)
-                        editing = null
-                    })
-                } else {
-                    ProfileRow(profile, profiles.current == profile.number, enabled,
-                        onSelect = {
-                            if (profiles.current != profile.number) viewModel.selectProfile(profile.number)
-                            onBack()
-                        },
-                        onRename = { editing = profile.number },
-                        onDelete = { deleting = profile.number }
-                    )
-                }
+            ToolActions(stringResource(R.string.create_account), enabled, viewModel::registerAccount) {
+                androidx.compose.material3.OutlinedIconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    enabled = enabled) { Icon(Icons.Outlined.UploadFile, stringResource(R.string.import_account)) }
             }
         }
     }
@@ -124,11 +117,12 @@ fun ProfilesScreen(viewModel: AppViewModel, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.delete_profile_title, profile.displayName())) },
             text = { Text(stringResource(R.string.delete_profile_message)) },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     deleting = null
                     viewModel.removeProfile(profile.number)
-                }, enabled = enabled) {
-                    Text(stringResource(R.string.delete_profile), color = MaterialTheme.colorScheme.error)
+                }, enabled = enabled, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError)) {
+                    Text(stringResource(R.string.delete_profile))
                 }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } }
@@ -164,7 +158,8 @@ internal fun ProfileRow(
     enabled: Boolean,
     onSelect: () -> Unit,
     onRename: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    shape: Shape = MaterialTheme.shapes.medium
 ) {
     val swipe = rememberSwipeToDismissBoxState()
     val scope = rememberCoroutineScope()
@@ -172,7 +167,7 @@ internal fun ProfileRow(
     val colors = MaterialTheme.colorScheme
     SwipeToDismissBox(
         state = swipe, gesturesEnabled = enabled,
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
+        modifier = Modifier.fillMaxWidth().clip(shape),
         onDismiss = { direction ->
             scope.launch { swipe.reset() }
             if (enabled) when (direction) {

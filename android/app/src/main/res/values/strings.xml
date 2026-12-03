@@ -124,11 +124,9 @@
     <string name="socks_instructions_done">Got it</string>
     <string name="start">Start</string>
     <string name="settings_title">Settings</string>
-    <string name="relay">Registration relay fallback</string>
-    <string name="relay_description">Used after direct registration fails and before WARP tunnel fallback.</string>
+    <string name="relay">Backup registration server</string>
     <string name="relay_url">Relay URL</string>
     <string name="dynamic_color">Dynamic color</string>
-    <string name="dynamic_color_description">Use the Android system color scheme when available.</string>
     <string name="check_updates">Check for Android updates</string>
     <string name="update_available">Android %1$s is available</string>
     <string name="update_current">This Android build is current</string>
@@ -236,7 +234,6 @@
     <string name="loading_config">Rendering configuration</string>
     <string name="config_unavailable">Configuration is unavailable.</string>
     <string name="clear_app_data">Clear application data</string>
-    <string name="clear_app_data_description">Removes all WARP profiles, scan history, and app settings.</string>
     <string name="clear_data_confirm_title">Clear application data?</string>
     <string name="clear_data_confirm_message">All profiles and scan history will be deleted. The app will return to account registration.</string>
     <string name="clear_data">Clear data</string>
@@ -286,4 +283,7 @@
     <string name="update_failure_update_package_invalid">The downloaded package is not a WarpScout Android build. Open the GitHub release instead.</string>
     <string name="update_failure_update_version_invalid">The downloaded package is not the selected WarpScout version. Open the GitHub release instead.</string>
     <string name="update_failure_update_signature_invalid">The update signature doesn’t match the installed app. Install from the GitHub release or your original source.</string>
+    <string name="stop_scan_for_update_title">Stop scanning?</string>
+    <string name="stop_scan_for_update_message">To start the update, you need to stop the current scan.</string>
+    <string name="confirm_update_ok">OK</string>
 </resources>

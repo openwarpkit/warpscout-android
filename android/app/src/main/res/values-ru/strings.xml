@@ -12,7 +12,7 @@
     <string name="save_profile">Сохранить</string>
     <string name="private_key">Приватный ключ</string>
     <string name="duplicate_account">Этот аккаунт уже добавлен.</string>
-    <string name="check_telegram">Проверять доступность Telegram</string>
+    <string name="check_telegram">Проверять Telegram</string>
     <string name="check_telegram_description">Для каждого рабочего адреса проверяются пять дата-центров Telegram. В таблице появится «Да», если ответят все пять.</string>
     <string name="telegram_yes">Да</string>
     <string name="telegram_no">Нет</string>
@@ -122,11 +122,9 @@
     <string name="socks_instructions_done">Понятно</string>
     <string name="start">Запустить</string>
     <string name="settings_title">Настройки</string>
-    <string name="relay">Резервный relay для регистрации</string>
-    <string name="relay_description">Используется после неудачной прямой регистрации и до fallback через WARP-туннель.</string>
+    <string name="relay">Резервный сервер регистрации</string>
     <string name="relay_url">URL relay</string>
     <string name="dynamic_color">Динамические цвета</string>
-    <string name="dynamic_color_description">Использовать системную цветовую схему Android, если она доступна.</string>
     <string name="check_updates">Проверить обновления Android</string>
     <string name="update_available">Доступна версия Android %1$s</string>
     <string name="update_current">Установлена актуальная Android-версия</string>
@@ -234,7 +232,6 @@
     <string name="loading_config">Создание конфигурации</string>
     <string name="config_unavailable">Конфигурация недоступна.</string>
     <string name="clear_app_data">Очистить данные приложения</string>
-    <string name="clear_app_data_description">Удаляет все WARP-профили, историю сканирований и настройки приложения.</string>
     <string name="clear_data_confirm_title">Очистить данные приложения?</string>
     <string name="clear_data_confirm_message">Все профили и история сканирований будут удалены. Приложение вернётся к регистрации аккаунта.</string>
     <string name="clear_data">Очистить данные</string>
@@ -284,4 +281,7 @@
     <string name="update_failure_update_package_invalid">Загруженный пакет не является Android-сборкой WarpScout. Откройте релиз на GitHub.</string>
     <string name="update_failure_update_version_invalid">Загруженный пакет не соответствует выбранной версии WarpScout. Откройте релиз на GitHub.</string>
     <string name="update_failure_update_signature_invalid">Подпись обновления не совпадает с установленным приложением. Установите обновление с GitHub или из исходного источника.</string>
+    <string name="stop_scan_for_update_title">Остановить сканирование?</string>
+    <string name="stop_scan_for_update_message">Чтобы начать обновление, нужно остановить текущее сканирование.</string>
+    <string name="confirm_update_ok">ОК</string>
 </resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="download_configuration">Download configuration</string>
+    <string name="by_endpoint">By endpoint</string>
+    <string name="by_node">By node</string>
+</resources>

@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -88,9 +89,9 @@ class ExportManager @Inject constructor(
         )
     }
 
-    suspend fun renderConfig(item: HistoryEntity, format: String): ConfigDocument {
+    suspend fun renderConfig(item: HistoryEntity, format: String, selectedEndpoint: String? = null): ConfigDocument = withContext(Dispatchers.IO) {
         val report = item.resultJson?.let(::JSONObject) ?: error("Scan result is unavailable")
-        val endpoint = bestEndpoint(report, item.bestEndpoint) ?: error("Working endpoint is unavailable")
+        val endpoint = selectExportEndpoint(report, item.bestEndpoint, selectedEndpoint) ?: error("Working endpoint is unavailable")
         val options = JSONObject(item.optionsJson.ifBlank { "{}" })
         val account = accountStore.forHistory(options.optInt("profileNumber", 1)) ?: error("WARP account is unavailable")
         val payload = JSONObject()
@@ -98,17 +99,18 @@ class ExportManager @Inject constructor(
             .put("options", options)
             .put("format", format)
         val content = render("render-config", account, payload)
-        val extension = if (format == "mihomo") "yaml" else "conf"
-        return ConfigDocument(
+        ConfigDocument(
             historyId = item.id,
             format = format,
-            fileName = "warpscout-${format}-${item.id}.$extension",
+            fileName = configFileName(item.id, format),
             content = content
         )
     }
 
     suspend fun shareConfig(document: ConfigDocument) {
-        share(document.fileName, write(document.fileName, document.content), "text/plain")
+        val uri = write(document.fileName, document.content, uniqueDirectory = true)
+        val type = if (document.format == "usque") "application/json" else "text/plain"
+        share(document.fileName, uri, type)
     }
 
     suspend fun saveConfig(document: ConfigDocument, uri: Uri) = withContext(Dispatchers.IO) {
@@ -143,16 +145,20 @@ class ExportManager @Inject constructor(
             content ?: error("Core returned no export data")
         }
 
-    private suspend fun reportFile(item: HistoryEntity): ExportedFile {
+    suspend fun renderPlainReport(item: HistoryEntity): TextDocument {
         val report = item.resultJson?.let(::JSONObject) ?: error("Scan result is unavailable")
         val payload = JSONObject().put("report", report)
-        val content = render("render-report", "", payload)
-        val fileName = "warpscout-report-${item.id}.txt"
-        return ExportedFile(fileName, write(fileName, content))
+        return TextDocument("warpscout-report-${item.id}.txt", render("render-report", "", payload))
     }
 
-    private suspend fun write(fileName: String, content: String): Uri = withContext(Dispatchers.IO) {
-        val directory = File(context.cacheDir, "exports").apply { mkdirs() }
+    private suspend fun reportFile(item: HistoryEntity): ExportedFile {
+        val document = renderPlainReport(item)
+        return ExportedFile(document.fileName, write(document.fileName, document.content))
+    }
+
+    private suspend fun write(fileName: String, content: String, uniqueDirectory: Boolean = false): Uri = withContext(Dispatchers.IO) {
+        val exports = File(context.cacheDir, "exports").apply { mkdirs() }
+        val directory = if (uniqueDirectory) Files.createTempDirectory(exports.toPath(), "config-").toFile() else exports
         val file = File(directory, fileName)
         file.writeText(content)
         FileProvider.getUriForFile(context, "${context.packageName}.files", file)
@@ -181,16 +187,27 @@ class ExportManager @Inject constructor(
     }
 
     private data class ExportedFile(val fileName: String, val uri: Uri)
+}
 
-    private fun bestEndpoint(report: JSONObject, preferred: String?): JSONObject? {
-        val results = report.optJSONArray("results") ?: return null
-        var fallback: JSONObject? = null
-        for (index in 0 until results.length()) {
-            val result = results.optJSONObject(index) ?: continue
-            if (!result.optBoolean("working") || !result.optBoolean("durable")) continue
-            if (result.optString("endpoint") == preferred) return result
-            if (fallback == null) fallback = result
-        }
-        return fallback
+internal fun selectExportEndpoint(report: JSONObject, preferred: String?, selected: String?): JSONObject? {
+    val results = report.optJSONArray("results") ?: return null
+    var fallback: JSONObject? = null
+    for (index in 0 until results.length()) {
+        val result = results.optJSONObject(index) ?: continue
+        if (!result.optBoolean("working") || !result.optBoolean("durable")) continue
+        val address = result.optString("endpoint")
+        if (address.isBlank()) continue
+        if (address == (selected ?: preferred)) return result
+        if (fallback == null && selected == null) fallback = result
     }
+    return fallback
+}
+
+internal fun configFileName(historyId: Long, format: String): String {
+    val extension = when (format) {
+        "mihomo" -> "yaml"
+        "usque" -> "json"
+        else -> "conf"
+    }
+    return "warpscout-$format-$historyId.$extension"
 }

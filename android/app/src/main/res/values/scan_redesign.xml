@@ -1,0 +1,10 @@
+<resources>
+    <string name="scan_general">General</string>
+    <string name="scan_connection">Connection</string>
+    <string name="scan_checks">Checks</string>
+    <string name="scan_filters">Filters</string>
+    <string name="scan_target_hint">Enter IP addresses or subnets separated by commas. Example: 192.0.2.1, 198.51.100.0/24.</string>
+    <string name="scan_nodes_hint">Enter node codes separated by commas. Example: FRA, AMS.</string>
+    <string name="scan_countries_hint">Enter country codes separated by commas. Example: DE, NL.</string>
+    <string name="scan_clear">Clear</string>
+</resources>

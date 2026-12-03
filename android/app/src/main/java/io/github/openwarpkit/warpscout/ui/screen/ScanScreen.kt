@@ -1,70 +1,75 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.DEFAULT_SCAN_PROTOCOL
 import io.github.openwarpkit.warpscout.core.ExpertScanOptions
-import io.github.openwarpkit.warpscout.core.isAwgProtocol
-import io.github.openwarpkit.warpscout.core.tunnelProtocols
 import io.github.openwarpkit.warpscout.core.OperationRequest
 import io.github.openwarpkit.warpscout.core.ScanPreset
+import io.github.openwarpkit.warpscout.core.isAwgProtocol
 import io.github.openwarpkit.warpscout.core.resolveScanOptions
+import io.github.openwarpkit.warpscout.core.tunnelProtocols
 import io.github.openwarpkit.warpscout.ui.AppViewModel
-import io.github.openwarpkit.warpscout.ui.components.ScanStartButton
+import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
 import org.json.JSONArray
 import org.json.JSONObject
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private enum class ScanPage(@StringRes val title: Int) {
+    Home(R.string.nav_scan),
+    Connection(R.string.scan_connection),
+    Advanced(R.string.expert_mode),
+    Awg(R.string.awg_parameters),
+    Checks(R.string.scan_checks),
+    Filters(R.string.scan_filters);
+
+    val parent: ScanPage get() = when (this) {
+        Awg, Advanced -> Connection
+        else -> Home
+    }
+}
+
 @Composable
-fun ScanScreen(viewModel: AppViewModel) {
+fun ScanScreen(
+    viewModel: AppViewModel,
+    onStartActionChanged: ((() -> Unit)?) -> Unit = {}
+) {
     val operation by viewModel.operation.collectAsStateWithLifecycle()
     val toolProfile by viewModel.toolScanProfile.collectAsStateWithLifecycle()
     val historyProfile by viewModel.historyScanProfile.collectAsStateWithLifecycle()
     var preset by rememberSaveable { mutableStateOf(ScanPreset.Standard) }
-    var expert by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(ScanPage.Home) }
     var protocol by rememberSaveable { mutableStateOf(DEFAULT_SCAN_PROTOCOL) }
     var ipv6 by rememberSaveable { mutableStateOf(false) }
     var port by rememberSaveable { mutableStateOf("0") }
@@ -96,7 +101,7 @@ fun ScanScreen(viewModel: AppViewModel) {
 
     LaunchedEffect(toolProfile) {
         val profile = toolProfile ?: return@LaunchedEffect
-        expert = true
+        page = ScanPage.Home
         protocol = profile.protocol
         if (profile.protocol == "awg") {
             junkCount = profile.junkCount.toString()
@@ -115,7 +120,7 @@ fun ScanScreen(viewModel: AppViewModel) {
         val profile = historyProfile ?: return@LaunchedEffect
         val selected = profile.expert
         preset = profile.preset
-        expert = true
+        page = ScanPage.Home
         protocol = selected.protocol
         innerProtocol = selected.innerProtocol
         ipv6 = selected.ipv6
@@ -148,7 +153,7 @@ fun ScanScreen(viewModel: AppViewModel) {
     fun startScan() {
         val resolved = resolveScanOptions(
             preset = preset,
-            expertEnabled = expert,
+            expertEnabled = true,
             expert = ExpertScanOptions(
                 protocol = protocol,
                 innerProtocol = innerProtocol,
@@ -209,363 +214,220 @@ fun ScanScreen(viewModel: AppViewModel) {
         viewModel.start(OperationRequest("scan", payload, preset.id, resolved.protocol))
     }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.scan_title)) }) },
-        contentWindowInsets = WindowInsets(0, 0, 0, 0)
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
+    val currentStart by rememberUpdatedState {
+        if (!viewModel.operation.value.running) startScan()
+    }
+    DisposableEffect(onStartActionChanged) {
+        onStartActionChanged { currentStart() }
+        onDispose { onStartActionChanged(null) }
+    }
+    val onBack: (() -> Unit)? = if (page == ScanPage.Home) null else ({ page = page.parent })
+    BackHandler(enabled = onBack != null) { onBack?.invoke() }
+
+    val protocols = tunnelProtocols.map { it.id to it.label }
+    val protocolName = tunnelProtocols.firstOrNull { it.id == protocol }?.label ?: protocol
+    val enabled = !operation.running
+
+    key(page) {
+        RedesignScaffold(title = stringResource(page.title), onBack = onBack) { padding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    stringResource(R.string.scan_description),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PresetChip(ScanPreset.Standard, preset, R.string.preset_standard) { preset = it }
-                    PresetChip(ScanPreset.Durable, preset, R.string.preset_durable) { preset = it }
-                    PresetChip(ScanPreset.Full, preset, R.string.preset_full) { preset = it }
-                }
-                Text(
-                    stringResource(
-                        when (preset) {
+                when (page) {
+                    ScanPage.Home -> {
+                        Text(stringResource(R.string.scan_description), style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ScanHeading(R.string.scan_type)
+                        ScanSegments(
+                            listOf(stringResource(R.string.preset_standard), stringResource(R.string.preset_durable),
+                                stringResource(R.string.preset_full)),
+                            ScanPreset.entries.indexOf(preset), enabled
+                        ) { preset = ScanPreset.entries[it] }
+                        Text(stringResource(when (preset) {
                             ScanPreset.Standard -> R.string.preset_standard_description
                             ScanPreset.Durable -> R.string.preset_durable_description
                             ScanPreset.Full -> R.string.preset_full_description
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = expert,
-                            role = Role.Switch,
-                            onValueChange = { expert = it }
-                        )
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(stringResource(R.string.expert_mode), style = MaterialTheme.typography.titleMedium)
-                    Switch(checked = expert, onCheckedChange = null)
-                }
-                if (expert) {
-                    HorizontalDivider()
-                    Text(stringResource(R.string.protocol), style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tunnelProtocols.forEach { choice ->
-                            FilterChip(
-                                selected = protocol == choice.id,
-                                onClick = {
-                                    protocol = choice.id
-                                    if (choice.id.startsWith("masque")) sweepPorts = ""
-                                },
-                                label = { Text(choice.label) }
-                            )
+                        }), style = MaterialTheme.typography.bodyMedium)
+                        ScanHeading(R.string.scan_settings)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            ScanGroup(last = false) {
+                                ScanRow(stringResource(R.string.scan_connection), "$protocolName · " + if (ipv6) "IPv6" else "IPv4",
+                                    Icons.Outlined.Router, { page = ScanPage.Connection })
+                            }
+                            ScanGroup(first = false, last = false) {
+                                val state = stringResource(if (checkTelegram) R.string.setting_enabled else R.string.setting_disabled)
+                                ScanRow(stringResource(R.string.scan_checks), "Telegram · $state",
+                                    Icons.Outlined.NetworkCheck, { page = ScanPage.Checks })
+                            }
+                            ScanGroup(first = false) {
+                                val filters = listOf(target, nodes, countries).filter(String::isNotBlank).joinToString(" · ")
+                                ScanRow(stringResource(R.string.scan_filters), filters.ifBlank { stringResource(R.string.setting_default) },
+                                    Icons.Outlined.FilterAlt, { page = ScanPage.Filters })
+                            }
                         }
                     }
-                    Text(stringResource(R.string.ip_family), style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !ipv6, onClick = { ipv6 = false }, label = { Text(stringResource(R.string.ipv4)) })
-                        FilterChip(selected = ipv6, onClick = { ipv6 = true }, label = { Text(stringResource(R.string.ipv6)) })
+                    ScanPage.Connection -> {
+                        val masque = protocol.startsWith("masque")
+                        ScanHeading(R.string.scan_general)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            ScanGroup(last = false) {
+                                ScanChoice(R.string.protocol, protocols, protocol, Icons.Outlined.Layers, enabled) {
+                                    protocol = it
+                                    if (it.startsWith("masque")) sweepPorts = ""
+                                }
+                            }
+                            ScanGroup(first = false, last = masque) {
+                                ScanChoice(R.string.ip_family, listOf("4" to "IPv4", "6" to "IPv6"),
+                                    if (ipv6) "6" else "4", Icons.Outlined.Language, enabled) { ipv6 = it == "6" }
+                            }
+                            if (!masque) ScanGroup(first = false) {
+                                ScanChoice(
+                                    R.string.port_scan_mode,
+                                    listOf("" to stringResource(R.string.port_scan_first),
+                                        "open" to stringResource(R.string.port_scan_open), "all" to stringResource(R.string.port_scan_all)),
+                                    sweepPorts, Icons.Outlined.Router, enabled,
+                                    when (sweepPorts) {
+                                        "all" -> R.string.port_scan_all_notice
+                                        "open" -> R.string.port_scan_open_notice
+                                        else -> null
+                                    }
+                                ) {
+                                    sweepPorts = it
+                                    if (it.isNotEmpty()) port = "0"
+                                }
+                            }
+                        }
+                        ScanHeading(R.string.scan_settings)
+                        val awg = protocol.isAwgProtocol() || (nested && innerProtocol.isAwgProtocol())
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            if (masque) ScanGroup(last = false) {
+                                FieldStack {
+                                    ScanField(stringResource(R.string.masque_sni), masqueSni, { masqueSni = it }, enabled = enabled)
+                                    ScanField(stringResource(R.string.masque_attempts), masqueAttempts, { masqueAttempts = it }, numeric = true, enabled = enabled)
+                                }
+                            }
+                            if (awg) ScanGroup(first = !masque, last = false) {
+                                ScanRow(stringResource(R.string.awg_parameters), "Jc · Jmin · Jmax · I1",
+                                    Icons.Outlined.Shield, { page = ScanPage.Awg })
+                            }
+                            ScanGroup(first = !masque && !awg) {
+                                ScanRow(stringResource(R.string.expert_mode), "MTU · DNS",
+                                    Icons.Outlined.Settings, { page = ScanPage.Advanced })
+                            }
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        NumberField(
-                            port,
-                            { port = it },
-                            R.string.port,
-                            Modifier.weight(1f),
-                            enabled = sweepPorts.isEmpty()
-                        )
-                        NumberField(timeout, { timeout = it }, R.string.timeout, Modifier.weight(1f))
-                        NumberField(jobs, { jobs = it }, R.string.jobs, Modifier.weight(1f))
+                    ScanPage.Advanced -> {
+                        ScanHeading(R.string.scan_general)
+                        ScanGroup {
+                            FieldStack {
+                                if (sweepPorts.isEmpty()) ScanField(stringResource(R.string.port), port, { port = it }, true, enabled)
+                                ScanField(stringResource(R.string.timeout), timeout, { timeout = it }, true, enabled)
+                                ScanField(stringResource(R.string.jobs), jobs, { jobs = it }, true, enabled)
+                                ScanField(stringResource(R.string.mtu), mtu, { mtu = it }, true, enabled)
+                                ScanField(stringResource(R.string.dns), dns, { dns = it }, enabled = enabled)
+                            }
+                        }
+                        ScanHeading(R.string.scan_connection)
+                        ScanGroup {
+                            ScanSwitch(R.string.warp_in_warp, nested, enabled = enabled) { nested = it }
+                            FieldStack {
+                                ScanField(stringResource(R.string.through_endpoint), through, { through = it }, enabled = enabled && nested)
+                            }
+                            ScanChoice(
+                                R.string.inner_protocol, protocols.filter { (id, _) -> id == "wg" || id.isAwgProtocol() },
+                                innerProtocol, Icons.Outlined.Layers, enabled && nested
+                            ) { innerProtocol = it }
+                        }
                     }
-                    if (!protocol.startsWith("masque")) {
-                        Text(stringResource(R.string.port_scan_mode), style = MaterialTheme.typography.titleMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                "" to R.string.port_scan_first,
-                                "open" to R.string.port_scan_open,
-                                "all" to R.string.port_scan_all
-                            ).forEach { (mode, label) ->
-                                FilterChip(
-                                    selected = sweepPorts == mode,
+                    ScanPage.Awg -> {
+                        ScanHeading(R.string.scan_general)
+                        ScanGroup {
+                            ScanSwitch(R.string.awg_auto_i1, autoI1, R.string.awg_auto_i1_description, enabled) { autoI1 = it }
+                        }
+                        ScanHeading(R.string.scan_settings)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            val canGenerate = !autoI1 && i1Domain.isNotBlank()
+                            ScanGroup(last = !canGenerate) {
+                                FieldStack {
+                                    ScanField("Jc", junkCount, { junkCount = it }, true, enabled)
+                                    ScanField("Jmin", junkMin, { junkMin = it }, true, enabled)
+                                    ScanField("Jmax", junkMax, { junkMax = it }, true, enabled)
+                                    if (!autoI1) {
+                                        ScanField("I1", i1, { i1 = it }, enabled = enabled, lines = 2)
+                                        ScanField(
+                                            stringResource(R.string.i1_domain), i1Domain,
+                                            {
+                                                i1Domain = it
+                                                i1GenerationFailed = false
+                                            },
+                                            enabled = enabled, help = R.string.i1_domain_description,
+                                            error = if (i1GenerationFailed) stringResource(R.string.i1_generation_failed) else null
+                                        )
+                                    }
+                                }
+                            }
+                            if (canGenerate) ScanGroup(first = false) {
+                                OutlinedButton(
                                     onClick = {
-                                        sweepPorts = mode
-                                        if (mode.isNotEmpty()) port = "0"
+                                        viewModel.generateI1(i1Domain.trim())
+                                            .onSuccess {
+                                                    i1 = it
+                                                    i1GenerationFailed = false
+                                                }
+                                            .onFailure { i1GenerationFailed = true }
                                     },
-                                    label = { Text(stringResource(label)) }
-                                )
+                                    enabled = enabled,
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp)
+                                ) { Text(stringResource(R.string.generate_i1)) }
                             }
                         }
-                        if (sweepPorts.isNotEmpty()) {
-                            Text(
-                                stringResource(
-                                    if (sweepPorts == "all") {
-                                        R.string.port_scan_all_notice
-                                    } else {
-                                        R.string.port_scan_open_notice
-                                    }
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    }
+                    ScanPage.Checks -> {
+                        ScanHeading(R.string.scan_general)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            ScanGroup(last = bestBy == "speed") {
+                                ScanSwitch(R.string.check_telegram, checkTelegram, R.string.check_telegram_description, enabled) { checkTelegram = it }
+                            }
+                            if (bestBy != "speed") ScanGroup(first = false) {
+                                ScanSwitch(R.string.speed_test, speedTest, R.string.speed_test_selection_notice, enabled) { speedTest = it }
+                            }
                         }
-                    }
-                    OutlinedTextField(
-                        value = target,
-                        onValueChange = { target = it },
-                        label = { Text(stringResource(R.string.custom_target)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    NumberField(tunnelPings, { tunnelPings = it }, R.string.tunnel_pings, Modifier.fillMaxWidth())
-                    OutlinedTextField(
-                        value = pingTarget,
-                        onValueChange = {
-                            pingTarget = it
-                            if (it.isNotBlank() && tunnelPings.intOr(0) <= 0) tunnelPings = "10"
-                        },
-                        label = { Text(stringResource(R.string.ping_target)) },
-                        supportingText = { Text(stringResource(R.string.ping_target_description)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (protocol.isAwgProtocol() || (nested && innerProtocol.isAwgProtocol())) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            NumberField(junkCount, { junkCount = it }, "Jc", Modifier.weight(1f))
-                            NumberField(junkMin, { junkMin = it }, "Jmin", Modifier.weight(1f))
-                            NumberField(junkMax, { junkMax = it }, "Jmax", Modifier.weight(1f))
-                        }
-                        ToggleRow(R.string.awg_auto_i1, autoI1) { autoI1 = it }
-                        Text(
-                            stringResource(R.string.awg_auto_i1_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedTextField(
-                            value = i1,
-                            enabled = !autoI1,
-                            onValueChange = { i1 = it },
-                            label = { Text("I1") },
-                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            minLines = 2,
-                            maxLines = 4,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = i1Domain,
-                            enabled = !autoI1,
-                            onValueChange = {
-                                i1Domain = it
-                                i1GenerationFailed = false
-                            },
-                            label = { Text(stringResource(R.string.i1_domain)) },
-                            supportingText = {
-                                Text(
-                                    stringResource(
-                                        if (i1GenerationFailed) {
-                                            R.string.i1_generation_failed
-                                        } else {
-                                            R.string.i1_domain_description
-                                        }
-                                    )
-                                )
-                            },
-                            isError = i1GenerationFailed,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedButton(
-                            enabled = !autoI1 && i1Domain.isNotBlank(),
-                            onClick = {
-                                viewModel.generateI1(i1Domain.trim())
-                                    .onSuccess {
-                                        i1 = it
-                                        i1GenerationFailed = false
-                                    }
-                                    .onFailure { i1GenerationFailed = true }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.generate_i1))
-                        }
-                    }
-                    if (protocol.startsWith("masque")) {
-                        OutlinedTextField(
-                            value = masqueSni,
-                            onValueChange = { masqueSni = it },
-                            label = { Text(stringResource(R.string.masque_sni)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        NumberField(masqueAttempts, { masqueAttempts = it }, R.string.masque_attempts, Modifier.fillMaxWidth())
-                    }
-                    OutlinedTextField(value = nodes, onValueChange = { nodes = it }, label = { Text(stringResource(R.string.node_filters)) }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = countries, onValueChange = { countries = it }, label = { Text(stringResource(R.string.country_filters)) }, modifier = Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        NumberField(mtu, { mtu = it }, R.string.mtu, Modifier.weight(1f))
-                        OutlinedTextField(value = dns, onValueChange = { dns = it }, label = { Text(stringResource(R.string.dns)) }, modifier = Modifier.weight(2f))
-                    }
-                    Text(stringResource(R.string.best_endpoint_by), style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = bestBy == "ping",
-                            onClick = { bestBy = "ping" },
-                            label = { Text(stringResource(R.string.best_by_ping)) }
-                        )
-                        FilterChip(
-                            selected = bestBy == "speed",
-                            onClick = { bestBy = "speed" },
-                            label = { Text(stringResource(R.string.best_by_speed)) }
-                        )
-                    }
-                    ToggleRow(
-                        label = R.string.speed_test,
-                        checked = speedTest || bestBy == "speed",
-                        enabled = bestBy != "speed",
-                        onCheckedChange = { speedTest = it }
-                    )
-                    if (speedTest || bestBy == "speed") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    stringResource(
-                                        if (bestBy == "speed") {
-                                            R.string.best_by_speed_notice
-                                        } else {
-                                            R.string.speed_test_selection_notice
-                                        }
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                        HelpLabel(stringResource(R.string.best_endpoint_by),
+                            if (bestBy == "speed") R.string.best_by_speed_notice else null, MaterialTheme.typography.titleSmall)
+                        ScanSegments(listOf(stringResource(R.string.best_by_ping), stringResource(R.string.best_by_speed)),
+                            if (bestBy == "speed") 1 else 0, enabled) { bestBy = if (it == 1) "speed" else "ping" }
+                        ScanHeading(R.string.scan_connection)
+                        ScanGroup {
+                            FieldStack {
+                                ScanField(stringResource(R.string.tunnel_pings),
+                                    if (preset == ScanPreset.Durable) "10" else tunnelPings,
+                                    { tunnelPings = it }, numeric = true, enabled = enabled && preset != ScanPreset.Durable)
+                                ScanField(
+                                    stringResource(R.string.ping_target), pingTarget, {
+                                        pingTarget = it
+                                        if (it.isNotBlank() && tunnelPings.intOr(0) <= 0) tunnelPings = "10"
+                                    }, enabled = enabled, hint = stringResource(R.string.ping_target_description)
                                 )
                             }
                         }
                     }
-                    ToggleRow(R.string.check_telegram, checkTelegram) { checkTelegram = it }
-                    Text(
-                        stringResource(R.string.check_telegram_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    ToggleRow(R.string.warp_in_warp, nested) { nested = it }
-                    if (nested) {
-                        OutlinedTextField(value = through, onValueChange = { through = it }, label = { Text(stringResource(R.string.through_endpoint)) }, modifier = Modifier.fillMaxWidth())
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = innerProtocol == "wg", onClick = { innerProtocol = "wg" }, label = { Text(stringResource(R.string.inner_wg)) })
-                            FilterChip(selected = innerProtocol == "awg", onClick = { innerProtocol = "awg" }, label = { Text(stringResource(R.string.inner_awg)) })
-                            FilterChip(selected = innerProtocol == "awg31", onClick = { innerProtocol = "awg31" }, label = { Text(stringResource(R.string.inner_awg31)) })
+                    ScanPage.Filters -> {
+                        ScanHeading(R.string.scan_general)
+                        ScanGroup {
+                            FieldStack {
+                                ScanField(stringResource(R.string.custom_target), target, { target = it }, enabled = enabled, hint = stringResource(R.string.scan_target_hint))
+                                ScanField(stringResource(R.string.node_filters), nodes, { nodes = it }, enabled = enabled, hint = stringResource(R.string.scan_nodes_hint))
+                                ScanField(stringResource(R.string.country_filters), countries, { countries = it }, enabled = enabled, hint = stringResource(R.string.scan_countries_hint))
+                            }
                         }
                     }
-                }
-                Spacer(Modifier.height(88.dp))
-            }
-            if (operation.operation != "scan") {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 20.dp, bottom = 8.dp)
-                ) {
-                    ScanStartButton(
-                        enabled = !operation.running,
-                        onClick = ::startScan
-                    )
                 }
             }
         }
     }
 }
 
-@Composable
-private fun PresetChip(value: ScanPreset, selected: ScanPreset, label: Int, onSelect: (ScanPreset) -> Unit) {
-    FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(stringResource(label)) })
-}
-
-@Composable
-private fun ToggleRow(
-    label: Int,
-    checked: Boolean,
-    enabled: Boolean = true,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = onCheckedChange
-            )
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            stringResource(label),
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (enabled) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            }
-        )
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
-    }
-}
-
-@Composable
-private fun NumberField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: Int,
-    modifier: Modifier,
-    enabled: Boolean = true
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(stringResource(label)) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        enabled = enabled,
-        singleLine = true,
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun NumberField(value: String, onValueChange: (String) -> Unit, label: String, modifier: Modifier) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
-        modifier = modifier
-    )
-}
-
 private fun String.intOr(default: Int): Int = toIntOrNull() ?: default
-
 private fun String.stringList(): List<String> = split(',').map(String::trim).filter(String::isNotEmpty)

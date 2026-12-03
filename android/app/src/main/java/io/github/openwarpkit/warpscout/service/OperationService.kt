@@ -58,7 +58,15 @@ class OperationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> stopActiveOperation()
+            ACTION_STOP -> {
+                val current = operations.state.value
+                if (!intent.hasExtra(EXTRA_SCAN_STARTED_AT) ||
+                    (current.running && current.isScan && current.startedAt == intent.getLongExtra(EXTRA_SCAN_STARTED_AT, -1))
+                ) {
+                    stopActiveOperation()
+                }
+                if (!current.running && activeJob == null) stopSelf(startId)
+            }
             ACTION_START -> startOperation(intent)
         }
         return START_NOT_STICKY
@@ -131,7 +139,7 @@ class OperationService : Service() {
                     .put("accountJson", account?.json.orEmpty())
                     .put("payload", JSONObject(payload))
                     .toString()
-                bridge.start(request, ::handleEvent)
+                if (!stoppedByUser.get()) bridge.start(request, ::handleEvent)
             }.exceptionOrNull()
 
             finishOperation(error)
@@ -396,6 +404,7 @@ class OperationService : Service() {
     companion object {
         const val ACTION_START = "io.github.openwarpkit.warpscout.action.START"
         const val ACTION_STOP = "io.github.openwarpkit.warpscout.action.STOP"
+        const val EXTRA_SCAN_STARTED_AT = "scan_started_at"
         const val EXTRA_OPERATION = "operation"
         const val EXTRA_PAYLOAD = "payload"
         const val EXTRA_PRESET = "preset"

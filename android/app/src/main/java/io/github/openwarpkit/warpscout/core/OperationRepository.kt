@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.openwarpkit.warpscout.service.OperationService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,6 +36,18 @@ class OperationRepository @Inject constructor(
         context.startService(
             Intent(context, OperationService::class.java).setAction(OperationService.ACTION_STOP)
         )
+    }
+
+    suspend fun prepareForUpdate(confirmedScan: Long?): Boolean {
+        val current = state.value
+        if (!current.running) return true
+        if (!current.isScan || current.startedAt != confirmedScan) return false
+        context.startService(
+            Intent(context, OperationService::class.java)
+                .setAction(OperationService.ACTION_STOP)
+                .putExtra(OperationService.EXTRA_SCAN_STARTED_AT, current.startedAt)
+        )
+        return !state.first { !it.running || it.startedAt != current.startedAt }.running
     }
 
     fun clearFinished() {

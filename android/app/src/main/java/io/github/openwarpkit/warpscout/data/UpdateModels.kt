@@ -17,13 +17,16 @@ data class StoredUpdateState(
     val downloadError: String? = null
 )
 
+enum class DownloadPhase { Queued, Receiving, Paused, Verifying }
+
 sealed interface UpdateDownloadState {
     data object Idle : UpdateDownloadState
 
     data class Downloading(
         val update: AvailableUpdate,
         val downloadedBytes: Long,
-        val totalBytes: Long
+        val totalBytes: Long,
+        val phase: DownloadPhase = DownloadPhase.Receiving
     ) : UpdateDownloadState {
         val progress: Float?
             get() = totalBytes.takeIf { it > 0 }?.let {

@@ -20,6 +20,9 @@ data class OperationState(
     val i1Attempt: Int = 0,
     val i1Total: Int = 0
 ) {
+    val isScan: Boolean
+        get() = operation in setOf("scan", "find-junk", "find-sni")
+
     val progress: Float
         get() = if (total > 0) completed.toFloat() / total else 0f
 }

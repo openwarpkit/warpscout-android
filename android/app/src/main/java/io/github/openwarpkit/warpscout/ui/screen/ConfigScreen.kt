@@ -1,179 +1,177 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
-import android.webkit.MimeTypeMap
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.openwarpkit.warpscout.R
+import io.github.openwarpkit.warpscout.data.ConfigDocument
 import io.github.openwarpkit.warpscout.ui.AppViewModel
+import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
+import kotlinx.coroutines.CancellationException
 
-@OptIn(ExperimentalMaterial3Api::class)
+internal object CreateConfigFile : ActivityResultContract<String, Uri?>() {
+    private val plain = ActivityResultContracts.CreateDocument("text/plain")
+    private val json = ActivityResultContracts.CreateDocument("application/json")
+
+    override fun createIntent(context: Context, input: String): Intent =
+        (if (input.endsWith(".json")) json else plain).createIntent(context, input)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? = plain.parseResult(resultCode, intent)
+}
+
 @Composable
 fun ConfigScreen(
     viewModel: AppViewModel,
     historyId: Long,
     format: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    endpoint: String? = null
 ) {
-    val history by viewModel.history.collectAsStateWithLifecycle()
-    val result by viewModel.configDocument.collectAsStateWithLifecycle()
-    val exportError by viewModel.exportError.collectAsStateWithLifecycle()
-    val item = history.firstOrNull { it.id == historyId }
-    val document = result?.getOrNull()?.takeIf { it.historyId == historyId && it.format == format }
-    val snackbar = remember { SnackbarHostState() }
-    val mimeType = document?.fileName?.substringAfterLast('.')?.let {
-        MimeTypeMap.getSingleton().getMimeTypeFromExtension(it)
-    } ?: "application/octet-stream"
-    val createDocument = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(mimeType)
-    ) { uri ->
-        if (uri != null && document != null) viewModel.saveConfig(document, uri)
-    }
-
-    LaunchedEffect(item?.id, format) {
-        if (item != null) viewModel.loadConfig(item, format)
-    }
-
-    LaunchedEffect(exportError) {
-        val message = exportError ?: return@LaunchedEffect
-        snackbar.showSnackbar(message)
-        viewModel.clearExportError()
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(configTitleResource(format))) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = stringResource(R.string.navigate_up)
-                        )
-                    }
-                }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            if (document != null) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.shareConfig(document) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Outlined.Share, contentDescription = null)
-                            Text(stringResource(R.string.share), Modifier.padding(start = 8.dp))
-                        }
-                        Button(
-                            onClick = { createDocument.launch(document.fileName) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Outlined.Download, contentDescription = null)
-                            Text(stringResource(R.string.download), Modifier.padding(start = 8.dp))
-                        }
-                    }
-                }
+    val snapshot by viewModel.historySnapshot.collectAsStateWithLifecycle()
+    val item = snapshot.items.firstOrNull { it.id == historyId }
+    val result by produceState<Result<ConfigDocument>?>(null, item, format, endpoint) {
+        value = null
+        if (item != null) {
+            value = try {
+                Result.success(viewModel.renderConfig(item, format, endpoint))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
             }
         }
-    ) { padding ->
-        when {
-            item == null -> MessageBox(stringResource(R.string.config_unavailable), Modifier.padding(padding))
-            result == null -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    }
+    val document = result?.getOrNull()
+    val exportError by viewModel.exportError.collectAsStateWithLifecycle()
+    val message = stringResource(R.string.config_unavailable)
+    val createDocument = rememberLauncherForActivityResult(CreateConfigFile) { uri ->
+        if (uri != null) viewModel.saveReportConfig(historyId, format, endpoint, uri, message)
+    }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(exportError) {
+        exportError?.let {
+            snackbar.showSnackbar(it)
+            viewModel.clearExportError()
+        }
+    }
+    RedesignScaffold(stringResource(configTitleResource(format)), onBack = onBack) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when {
+                !snapshot.loaded || (item != null && result == null) -> Column(
+                    Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     CircularProgressIndicator()
-                    Text(
-                        stringResource(R.string.loading_config),
-                        modifier = Modifier.padding(top = 12.dp)
+                    Spacer(Modifier.height(12.dp))
+                    Text(stringResource(R.string.loading_config))
+                }
+                document == null -> Text(
+                    result?.exceptionOrNull()?.message ?: message,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    textAlign = TextAlign.Center
+                )
+                else -> Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(stringResource(R.string.config_preview), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(24.dp)
+                        ) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Outlined.Description, null, tint = MaterialTheme.colorScheme.primary)
+                                    Text(document.fileName, style = MaterialTheme.typography.titleMedium)
+                                }
+                                SelectionContainer {
+                                    Text(document.content, Modifier.horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    }
+                    ReportFileActions(
+                        onShare = { viewModel.shareConfig(document) },
+                        onDownload = { createDocument.launch(document.fileName) },
+                        modifier = Modifier.navigationBarsPadding()
                     )
                 }
             }
-            result?.isFailure == true -> MessageBox(
-                result?.exceptionOrNull()?.message ?: stringResource(R.string.config_unavailable),
-                Modifier.padding(padding)
-            )
-            document != null -> SelectionContainer {
-                Text(
-                    text = document.content,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .verticalScroll(rememberScrollState())
-                        .horizontalScroll(rememberScrollState())
-                        .padding(20.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
-            else -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
 
 @Composable
-private fun MessageBox(message: String, modifier: Modifier) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun ReportFileActions(
+    onShare: () -> Unit,
+    onDownload: () -> Unit,
+    enabled: Boolean = true,
+    downloadLabel: Int = R.string.download,
+    shareLabel: Int = R.string.share,
+    modifier: Modifier = Modifier
+) {
+    ReportActionBar(shareLabel, Icons.Outlined.Share, onShare, downloadLabel, Icons.Outlined.Download, onDownload, enabled, modifier)
+}
+
+@Composable
+internal fun ReportActionBar(
+    secondary: Int, secondaryIcon: androidx.compose.ui.graphics.vector.ImageVector, secondaryClick: () -> Unit,
+    primary: Int, primaryIcon: androidx.compose.ui.graphics.vector.ImageVector, primaryClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier
+) {
+    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = secondaryClick, enabled = enabled, modifier = Modifier.heightIn(min = 50.dp)) { Icon(secondaryIcon, stringResource(secondary)) }
+            Button(onClick = primaryClick, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
+                Icon(primaryIcon, null)
+                Text(stringResource(primary), Modifier.padding(start = 8.dp))
+            }
+        }
     }
 }
 

@@ -1,0 +1,5 @@
+<resources>
+    <string name="download_configuration">Скачать конфигурацию</string>
+    <string name="by_endpoint">По адресам</string>
+    <string name="by_node">По узлам</string>
+</resources>

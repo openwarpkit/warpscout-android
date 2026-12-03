@@ -67,21 +67,25 @@ class UpdateDownloadController @Inject constructor(
             return@withContext false
         }
         updateStateStore.setDownloadStarted(downloadId)
-        mutableState.value = UpdateDownloadState.Downloading(update, 0, update.apkSize)
+        mutableState.value = UpdateDownloadState.Downloading(update, 0, update.apkSize, DownloadPhase.Queued)
         true
     }
 
-    suspend fun refresh(): UpdateDownloadState = refreshMutex.withLock {
+    suspend fun refresh(): UpdateDownloadState = withContext(Dispatchers.IO) {
+        refreshMutex.withLock { refreshDownload() }
+    }
+
+    private suspend fun refreshDownload(): UpdateDownloadState {
         val stored = updateStateStore.snapshot()
-        val update = stored.availableUpdate ?: return@withLock UpdateDownloadState.Idle.also {
+        val update = stored.availableUpdate ?: return UpdateDownloadState.Idle.also {
             mutableState.value = it
         }
-        if (stored.downloadReady) return@withLock restoreReadyDownload(update)
+        if (stored.downloadReady) return restoreReadyDownload(update)
         if (stored.downloadId <= 0) {
             val next = stored.downloadError?.let { UpdateDownloadState.Failed(update, it) }
                 ?: UpdateDownloadState.Idle
             mutableState.value = next
-            return@withLock next
+            return next
         }
         val query = DownloadManager.Query().setFilterById(stored.downloadId)
         val result = downloadManager.query(query)?.use { cursor ->
@@ -97,14 +101,22 @@ class UpdateDownloadController @Inject constructor(
             DownloadManager.STATUS_PAUSED -> UpdateDownloadState.Downloading(
                 update = update,
                 downloadedBytes = result.second,
-                totalBytes = result.third.takeIf { it > 0 } ?: update.apkSize
+                totalBytes = result.third.takeIf { it > 0 } ?: update.apkSize,
+                phase = when (result.first) {
+                    DownloadManager.STATUS_PENDING -> DownloadPhase.Queued
+                    DownloadManager.STATUS_PAUSED -> DownloadPhase.Paused
+                    else -> DownloadPhase.Receiving
+                }
             )
-            DownloadManager.STATUS_SUCCESSFUL -> completeDownload(update)
+            DownloadManager.STATUS_SUCCESSFUL -> {
+                mutableState.value = UpdateDownloadState.Downloading(update, result.second, result.third, DownloadPhase.Verifying)
+                completeDownload(update)
+            }
             DownloadManager.STATUS_FAILED -> fail(update, FAILURE_DOWNLOAD)
             else -> fail(update, FAILURE_DOWNLOAD)
         }
         mutableState.value = next
-        next
+        return next
     }
 
     suspend fun monitorUntilTerminal() {
@@ -112,6 +124,10 @@ class UpdateDownloadController @Inject constructor(
     }
 
     suspend fun cancel() = withContext(Dispatchers.IO) {
+        refreshMutex.withLock { cancelDownload() }
+    }
+
+    private suspend fun cancelDownload() {
         val stored = updateStateStore.snapshot()
         if (stored.downloadId > 0) downloadManager.remove(stored.downloadId)
         removeUpdateFiles()

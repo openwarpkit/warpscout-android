@@ -1,0 +1,10 @@
+<resources>
+    <string name="scan_general">Основное</string>
+    <string name="scan_connection">Подключение</string>
+    <string name="scan_checks">Проверки</string>
+    <string name="scan_filters">Фильтры</string>
+    <string name="scan_target_hint">IP-адреса или подсети через запятую. Например: 192.0.2.1, 198.51.100.0/24.</string>
+    <string name="scan_nodes_hint">Коды узлов через запятую. Например: FRA, AMS.</string>
+    <string name="scan_countries_hint">Коды стран через запятую. Например: DE, NL.</string>
+    <string name="scan_clear">Очистить</string>
+</resources>

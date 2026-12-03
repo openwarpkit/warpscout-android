@@ -2,70 +2,79 @@ package io.github.openwarpkit.warpscout.ui.screen
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.openwarpkit.warpscout.R
+import io.github.openwarpkit.warpscout.core.OperationState
+import io.github.openwarpkit.warpscout.data.DownloadPhase
 import io.github.openwarpkit.warpscout.data.AvailableUpdate
 import io.github.openwarpkit.warpscout.data.UpdateDownloadController
 import io.github.openwarpkit.warpscout.data.UpdateDownloadState
+import io.github.openwarpkit.warpscout.ui.components.UpdateEmblem
+import java.text.NumberFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdateAvailableSheet(
     update: AvailableUpdate,
-    updateEnabled: Boolean,
-    onUpdate: () -> Unit,
+    operation: OperationState,
+    onUpdate: (Long?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    var confirmScan by rememberSaveable(update.version) { mutableStateOf<Long?>(null) }
+    var showBusy by rememberSaveable(update.version) { mutableStateOf(false) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false, shouldDismissOnClickOutside = false)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,25 +92,45 @@ fun UpdateAvailableSheet(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (!updateEnabled) {
-                Text(
-                    text = stringResource(R.string.update_operation_in_progress),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
             Spacer(Modifier.height(4.dp))
             Button(
-                onClick = onUpdate,
-                enabled = updateEnabled,
+                onClick = {
+                    when {
+                        !operation.running -> onUpdate(null)
+                        operation.isScan -> confirmScan = operation.startedAt
+                        else -> showBusy = true
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.update_now))
             }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.update_later))
-            }
         }
+    }
+    confirmScan?.let { startedAt ->
+        AlertDialog(
+            onDismissRequest = { confirmScan = null },
+            title = { Text(stringResource(R.string.stop_scan_for_update_title)) },
+            text = { Text(stringResource(R.string.stop_scan_for_update_message)) },
+            dismissButton = {
+                TextButton(onClick = { confirmScan = null }) { Text(stringResource(R.string.cancel)) }
+            },
+            confirmButton = {
+                Button(colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError), onClick = {
+                    confirmScan = null
+                    onUpdate(startedAt)
+                }) { Text(stringResource(R.string.confirm_update_ok)) }
+            }
+        )
+    }
+    if (showBusy) {
+        AlertDialog(
+            onDismissRequest = { showBusy = false },
+            text = { Text(stringResource(R.string.update_operation_in_progress)) },
+            confirmButton = {
+                TextButton(onClick = { showBusy = false }) { Text(stringResource(R.string.dismiss)) }
+            }
+        )
     }
 }
 
@@ -115,41 +144,99 @@ fun UpdateWizardScreen(
     onBack: () -> Unit
 ) {
     if (state is UpdateDownloadState.Idle) return
-    BackHandler(enabled = true, onBack = onBack)
-    Surface(
+    BackHandler(onBack = onBack)
+    Scaffold(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 28.dp, vertical = 32.dp),
-            contentAlignment = Alignment.Center
-        ) {
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        when (state) {
+                            is UpdateDownloadState.Downloading -> OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.cancel_download))
+                            }
+                            is UpdateDownloadState.Ready -> {
+                                Button(onClick = onInstall, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.install_update)) }
+                                HelpIcon(stringResource(R.string.install_update), stringResource(R.string.install_permission_hint))
+                            }
+                            is UpdateDownloadState.Failed -> {
+                                OutlinedButton(onClick = { onOpenRelease(state.update.releaseUrl) }, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.open_release_page), textAlign = TextAlign.Center)
+                                }
+                                Button(onClick = onRetry, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.retry_download), textAlign = TextAlign.Center)
+                                }
+                            }
+                            UpdateDownloadState.Idle -> Unit
+                        }
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            val viewport = maxHeight
             AnimatedContent(
                 targetState = state,
                 contentKey = ::updateStateKey,
-                transitionSpec = {
-                    fadeIn(tween(durationMillis = 220)) togetherWith
-                        fadeOut(tween(durationMillis = 90))
-                },
-                label = "update-state"
-            ) { animatedState ->
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(90)) },
+                label = "update stage"
+            ) { stage ->
                 Column(
-                    modifier = Modifier
-                        .widthIn(max = 560.dp)
-                        .fillMaxWidth()
-                        .fillMaxHeight(),
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .heightIn(min = viewport).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    when (animatedState) {
-                        is UpdateDownloadState.Downloading -> DownloadingUpdate(animatedState, onCancel)
-                        is UpdateDownloadState.Ready -> ReadyUpdate(animatedState, onInstall)
-                        is UpdateDownloadState.Failed -> FailedUpdate(animatedState, onRetry, onOpenRelease)
+                    when (stage) {
+                        is UpdateDownloadState.Downloading -> {
+                            UpdateEmblem(
+                                progress = stage.progress?.takeUnless { stage.phase == DownloadPhase.Verifying },
+                                moving = stage.phase == DownloadPhase.Receiving || stage.phase == DownloadPhase.Verifying
+                            )
+                            Spacer(Modifier.height(24.dp))
+                            UpdateHeading(
+                                stringResource(R.string.downloading_update),
+                                if (stage.phase == DownloadPhase.Receiving) {
+                                    stringResource(R.string.downloading_update_message, stage.update.version)
+                                } else null
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            val progressText = downloadProgressText(stage.downloadedBytes, stage.totalBytes)
+                            val percent = stage.progress?.let { NumberFormat.getPercentInstance().format(it) }
+                            val phaseIcon = when (stage.phase) {
+                                DownloadPhase.Queued -> Icons.Outlined.Schedule
+                                DownloadPhase.Paused -> Icons.Outlined.PauseCircle
+                                DownloadPhase.Verifying -> Icons.Outlined.VerifiedUser
+                                DownloadPhase.Receiving -> null
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (phaseIcon != null) Icon(phaseIcon, null, Modifier.size(20.dp))
+                                Text(
+                                    listOfNotNull(percent, progressText).joinToString(" · "),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                        is UpdateDownloadState.Ready -> {
+                            StatusMark(Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(24.dp))
+                            UpdateHeading(stringResource(R.string.update_ready_title), stringResource(R.string.update_ready_message, stage.update.version))
+                        }
+                        is UpdateDownloadState.Failed -> {
+                            StatusMark(Icons.Outlined.ErrorOutline, MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.height(24.dp))
+                            UpdateHeading(stringResource(R.string.update_download_failed_title), stringResource(failureMessage(stage.reason)))
+                        }
                         UpdateDownloadState.Idle -> Unit
                     }
                 }
@@ -158,86 +245,11 @@ fun UpdateWizardScreen(
     }
 }
 
-@Composable
-private fun DownloadingUpdate(state: UpdateDownloadState.Downloading, onCancel: () -> Unit) {
-    UpdateMotion(
-        icon = Icons.Outlined.Download,
-        contentDescription = stringResource(R.string.downloading_update)
-    )
-    Spacer(Modifier.height(36.dp))
-    UpdateHeading(
-        title = stringResource(R.string.downloading_update),
-        description = stringResource(R.string.downloading_update_message, state.update.version)
-    )
-    Spacer(Modifier.height(28.dp))
-    val progress = state.progress
-    if (progress == null) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-    } else {
-        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-    }
-    Spacer(Modifier.height(10.dp))
-    Text(
-        text = downloadProgressText(state.downloadedBytes, state.totalBytes),
-        style = MaterialTheme.typography.labelLarge,
-        fontFamily = FontFamily.Monospace,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(Modifier.height(28.dp))
-    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.cancel_download))
-    }
-}
 
 @Composable
-private fun ReadyUpdate(state: UpdateDownloadState.Ready, onInstall: () -> Unit) {
-    StatusMark(Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.primary)
-    Spacer(Modifier.height(36.dp))
-    UpdateHeading(
-        title = stringResource(R.string.update_ready_title),
-        description = stringResource(R.string.update_ready_message, state.update.version)
-    )
-    Spacer(Modifier.height(16.dp))
-    Text(
-        text = stringResource(R.string.install_permission_hint),
-        style = MaterialTheme.typography.bodySmall,
-        textAlign = TextAlign.Center,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(Modifier.height(32.dp))
-    Button(onClick = onInstall, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.install_update))
-    }
-}
-
-@Composable
-private fun FailedUpdate(
-    state: UpdateDownloadState.Failed,
-    onRetry: () -> Unit,
-    onOpenRelease: (String) -> Unit
-) {
-    StatusMark(Icons.Outlined.ErrorOutline, MaterialTheme.colorScheme.error)
-    Spacer(Modifier.height(36.dp))
-    UpdateHeading(
-        title = stringResource(R.string.update_download_failed_title),
-        description = stringResource(failureMessage(state.reason))
-    )
-    Spacer(Modifier.height(32.dp))
-    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.retry_download))
-    }
-    Spacer(Modifier.height(8.dp))
-    OutlinedButton(
-        onClick = { onOpenRelease(state.update.releaseUrl) },
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(stringResource(R.string.open_release_page))
-    }
-}
-
-@Composable
-private fun UpdateHeading(title: String, description: String) {
+private fun UpdateHeading(title: String, description: String?) {
     Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+    if (description == null) return
     Spacer(Modifier.height(10.dp))
     Text(
         text = description,
@@ -245,52 +257,6 @@ private fun UpdateHeading(title: String, description: String) {
         textAlign = TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-}
-
-@Composable
-private fun UpdateMotion(icon: ImageVector, contentDescription: String) {
-    val transition = rememberInfiniteTransition(label = "update")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1_700, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rotation"
-    )
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.tertiary
-    Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val inset = 8.dp.toPx()
-            drawArc(
-                color = primary,
-                startAngle = rotation,
-                sweepAngle = 108f,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = Size(size.width - inset * 2, size.height - inset * 2),
-                style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
-            )
-            val inner = 21.dp.toPx()
-            drawArc(
-                color = secondary,
-                startAngle = -rotation * 2f + 180f,
-                sweepAngle = 72f,
-                useCenter = false,
-                topLeft = Offset(inner, inner),
-                size = Size(size.width - inner * 2, size.height - inner * 2),
-                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
-            )
-        }
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(44.dp),
-            tint = primary
-        )
-    }
 }
 
 @Composable
