@@ -134,6 +134,8 @@ This repository is not an official Android release maintained by the upstream au
 
 Репозиторий сохраняет исходную Git-историю и лицензию. Правила синхронизации и текущая базовая ревизия указаны в [UPSTREAM.md](UPSTREAM.md).
 
+- [Обход блокировок](docs/ru/blocking.md) - маскировка AmneziaWG, `-gen-i1`, junk-пакеты, `find-junk`, [параметры AmneziaWG 3.1 (`-p awg31`)](docs/ru/blocking.md#amneziawg-31--p-awg31)
+
 ## Авторы и зависимости
 
 OpenWarpKit поддерживает Android-приложение и изменения для Android. [Nikita S. (@vernette)](https://github.com/vernette) является автором оригинального WARPSCOUT CLI.

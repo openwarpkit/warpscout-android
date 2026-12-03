@@ -40,7 +40,7 @@ If no `-gen-i1` profile helped, the junk numbers have to be tuned to the network
 warpscout find-junk -gen-i1 random
 ```
 
-Always add `-gen-i1`: without it the search keeps the same first packet on every attempt, and that packet is usually what decides the outcome.
+Always add `-gen-i1`: without it the search keeps the same first packet on every attempt, and that packet is usually what decides the outcome. To tune the junk numbers with no first packet at all, pass `-i1 none`, as with `scan`.
 
 The command rescans with a fresh random set until one gets at least `-threshold` percent of the sampled endpoints working (95 by default). Then it prints a ready `warpscout scan ...` command with the working settings - copy it and run. `Ctrl+C` or `q` at any point keeps the best set found so far.
 
@@ -50,7 +50,7 @@ The command is AmneziaWG-only and verifies endpoints by handshake and ping alone
 
 ## AmneziaWG 3.1: -p awg31
 
-`-p awg31` is the same AmneziaWG with junk and `I1`, plus the client-side parameters of AmneziaWG 3.1. All of them are optional and take a number `N` or a range `MIN-MAX`, from which a random value is picked each time:
+`-p awg31` is the same AmneziaWG with junk and `I1`, plus the client-side parameters of AmneziaWG 3.1. The range parameters take a number `N` or a range `MIN-MAX`, from which a random value is picked each time. The safe `-padding 16-128` and `-random-trailers` are on by default, so a `-p awg31` config differs from a `-p awg` one with no flags at all; `-padding 0` and `-random-trailers=false` turn them off:
 
 | Flag                       | Parameter in .conf       | Meaning                                                      |
 | -------------------------- | ------------------------ | ------------------------------------------------------------ |
@@ -64,7 +64,7 @@ The command is AmneziaWG-only and verifies endpoints by handshake and ping alone
 | `-random-trailers`         | `RandomTrailers`         | Random tail on handshake packets, zeroes inside data packets |
 
 ```sh
-warpscout scan -p awg31 -P -padding 16-128 -conf awg31.conf
+warpscout scan -p awg31 -P -conf awg31.conf
 ```
 
 The 3.1 parameters do not replace `I1`: if tunnels get cut, start with `-gen-i1`. Keep `-padding` small (up to about 128 bytes) - a large padding can cause cuts on its own. Do not set `-reject-after` below `-rekey-after` (120 by default): the keys expire before the rekey and traffic stalls. `HeaderProtectionKey` is not supported: the server would need the key too, and WARP has none. The client must support AmneziaWG 3.1: for `-conf-type mihomo` that is mihomo 1.19.34 or later (the config carries `version: 3`).

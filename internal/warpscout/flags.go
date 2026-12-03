@@ -180,6 +180,7 @@ var (
 	findJunkI1Group = flagGroup{"AmneziaWG init packet", []flagSpec{
 		{"", "gen-i1", "PROTO", "generate the init packet per attempt: quic, dns, sip, stun or random"},
 		{"", "i1-sni", "HOST", "host to mimic in the generated I1 (default: a random well-known host)"},
+		{"", "i1", "PKT", "custom init packet, or \"none\" to send none (default: built-in iCloud probe)"},
 	}}
 
 	plainGroup = flagGroup{"Output", []flagSpec{
@@ -254,7 +255,7 @@ func awg31Specs() []flagSpec {
 	}
 	return append(specs,
 		flagSpec{"", "disable-cookies", "", "never send cookie replies, a fingerprint under active probing"},
-		flagSpec{"", "random-trailers", "", "append random bytes to handshake packets and zeroes inside data packets"},
+		flagSpec{"", "random-trailers", "", "append random bytes to handshake packets and zeroes inside data packets, -random-trailers=false to turn off"},
 	)
 }
 

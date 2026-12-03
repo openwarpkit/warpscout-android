@@ -119,7 +119,7 @@ type awgRange struct {
 
 // HeaderProtectionKey is omitted: it encrypts the headers, so the peer must hold the key.
 var awg31Ranges = []*awgRange{
-	{flag: "padding", uapi: "content_padding_addition", conf: "ContentPaddingAddition", mihomo: "content-padding-addition", help: "random bytes appended inside every data packet", value: awg31DefaultPadding},
+	{flag: "padding", uapi: "content_padding_addition", conf: "ContentPaddingAddition", mihomo: "content-padding-addition", help: "random bytes appended inside every data packet, 0 for none", value: awg31DefaultPadding},
 	{flag: "rekey-after", uapi: "rekey_after_time", conf: "RekeyAfterTime", mihomo: "rekey-after-time", help: "seconds before a session re-handshakes"},
 	{flag: "rekey-timeout", uapi: "rekey_timeout", conf: "RekeyTimeout", mihomo: "rekey-timeout", help: "seconds to wait for a handshake answer before retrying"},
 	{flag: "reject-after", uapi: "reject_after_time", conf: "RejectAfterTime", mihomo: "reject-after-time", help: "seconds after which a session's keys are refused"},

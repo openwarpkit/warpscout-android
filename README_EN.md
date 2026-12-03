@@ -134,6 +134,8 @@ This repository is not an official Android release maintained by the upstream au
 
 The repository preserves the original Git history and license. Upstream synchronization rules and the current base revision are recorded in [UPSTREAM.md](UPSTREAM.md).
 
+- [Getting past blocking](docs/en/blocking.md) - AmneziaWG obfuscation, `-gen-i1`, junk packets, `find-junk`, [AmneziaWG 3.1 parameters (`-p awg31`)](docs/en/blocking.md#amneziawg-31--p-awg31)
+
 ## Credits
 
 OpenWarpKit maintains the Android application and Android-specific changes. [Nikita S. (@vernette)](https://github.com/vernette) is the author of the original WARPSCOUT CLI.
