@@ -52,7 +52,7 @@ import io.github.openwarpkit.warpscout.ui.AppViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit) {
+fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () -> Unit) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val updateResult by viewModel.updateResult.collectAsStateWithLifecycle()
     val updateChecking by viewModel.updateChecking.collectAsStateWithLifecycle()
@@ -106,7 +106,7 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit) {
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            AccountProfileSection(viewModel)
+            AccountProfileSection(viewModel, onProfiles)
             HorizontalDivider()
             SettingSwitch(
                 title = stringResource(R.string.relay),

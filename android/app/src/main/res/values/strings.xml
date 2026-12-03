@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="warp_profiles">WARP profiles</string>
+    <string name="profile_actions">Profile actions</string>
+    <string name="delete_profile">Delete</string>
+    <string name="delete_profile_title">Delete profile “%1$s”?</string>
+    <string name="delete_profile_message">Your reports will remain in history, but you will no longer be able to export configs that use this profile.</string>
     <string name="current_profile">Current profile</string>
     <string name="switch_profile">Switch profile</string>
     <string name="rename_profile">Rename</string>

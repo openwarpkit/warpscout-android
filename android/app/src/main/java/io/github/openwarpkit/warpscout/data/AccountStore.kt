@@ -46,36 +46,48 @@ class AccountStore @Inject constructor(
 
     suspend fun current(): ScanAccount? = locked {
         val book = load()
-        book.entries.getOrNull(book.current - 1)?.let { ScanAccount(book.current, it.getJSONObject("account").toString()) }
+        book.entry(book.current)?.let { ScanAccount(book.current, it.getJSONObject("account").toString()) }
     }
 
     suspend fun forHistory(number: Int): String? = locked {
-        load().entries.getOrNull(number - 1)?.getJSONObject("account")?.toString()
+        load().entry(number)?.getJSONObject("account")?.toString()
     }
 
     suspend fun write(accountJson: String) = locked {
         val account = JSONObject(accountJson)
         requireValidAccount(account)
         val book = load()
-        if (book.entries.any {
-                val other = it.getJSONObject("account")
-                other.getString("id").trim().equals(account.getString("id").trim(), ignoreCase = true) ||
-                    other.getString("private_key").trim().trimEnd('=') == account.getString("private_key").trim().trimEnd('=')
-            }) throw DuplicateAccountException()
-        save(Book(book.entries.size + 1, book.entries + JSONObject().put("account", account)))
+        val id = account.getString("id").trim()
+        val key = account.getString("private_key").trim().trimEnd('=')
+        val duplicate = book.entries.any { item ->
+            val other = item.getJSONObject("account")
+            other.getString("id").trim().equals(id, ignoreCase = true) || other.getString("private_key").trim().trimEnd('=') == key
+        }
+        if (duplicate) throw DuplicateAccountException()
+        val number = Math.addExact(book.lastNumber, 1)
+        val entry = JSONObject().put("number", number).put("account", account)
+        save(Book(number, book.entries + entry, number))
     }
 
     suspend fun select(number: Int) = locked {
         val book = load()
-        require(number in 1..book.entries.size)
+        requireNotNull(book.entry(number))
         save(book.copy(current = number))
     }
 
     suspend fun rename(number: Int, name: String) = locked {
         val book = load()
         require(name.isNotBlank())
-        book.entries[number - 1].put("name", name.trim())
+        requireNotNull(book.entry(number)).put("name", name.trim())
         save(book)
+    }
+
+    suspend fun remove(number: Int) = locked {
+        val book = load()
+        requireNotNull(book.entry(number))
+        val remaining = book.entries.filterNot { it.getInt("number") == number }
+        val active = if (book.current == number) remaining.firstOrNull()?.getInt("number") ?: 0 else book.current
+        save(book.copy(current = active, entries = remaining))
     }
 
     suspend fun clear() = locked {
@@ -86,7 +98,9 @@ class AccountStore @Inject constructor(
 
     private suspend fun <T> locked(action: () -> T): T = withContext(Dispatchers.IO) { mutex.withLock { action() } }
 
-    private data class Book(val current: Int, val entries: List<JSONObject>)
+    private data class Book(val current: Int, val entries: List<JSONObject>, val lastNumber: Int = entries.size) {
+        fun entry(number: Int): JSONObject? = entries.find { it.getInt("number") == number }
+    }
 
     private fun load(): Book {
         val bytes = try {
@@ -107,24 +121,30 @@ class AccountStore @Inject constructor(
         val root = JSONObject(cipher.doFinal(ciphertext).decodeToString())
         if (!root.has("profiles")) {
             requireValidAccount(root)
-            return Book(1, listOf(JSONObject().put("account", root)))
+            return Book(1, listOf(JSONObject().put("number", 1).put("account", root)))
         }
         val items = root.getJSONArray("profiles")
         val current = root.getInt("current")
-        check(current in 1..items.length())
-        return Book(current, List(items.length()) { items.getJSONObject(it) })
+        val entries = List(items.length()) { i ->
+            items.getJSONObject(i).also { if (!it.has("number")) it.put("number", i + 1) }
+        }
+        val numbers = entries.map { it.getInt("number") }
+        val last = root.optInt("lastNumber", numbers.maxOrNull() ?: 0)
+        check(numbers.distinct().size == numbers.size && numbers.all { it in 1..last })
+        check(if (numbers.isEmpty()) current == 0 else current in numbers)
+        return Book(current, entries, last)
     }
 
     private fun publish(book: Book) {
-        summaries.value = AccountProfiles(book.current, book.entries.mapIndexed { index, item ->
+        summaries.value = AccountProfiles(book.current, book.entries.map { item ->
             val key = item.getJSONObject("account").getString("private_key").trim()
             val preview = if (key.length > 12) key.take(4) + "…" + key.takeLast(4) else "••••"
-            AccountProfile(index + 1, item.optString("name"), preview)
+            AccountProfile(item.getInt("number"), item.optString("name"), preview)
         })
     }
 
     private fun save(book: Book) {
-        val data = JSONObject().put("current", book.current).put("profiles", JSONArray(book.entries))
+        val data = JSONObject().put("current", book.current).put("lastNumber", book.lastNumber).put("profiles", JSONArray(book.entries))
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val ciphertext = cipher.doFinal(data.toString().encodeToByteArray())

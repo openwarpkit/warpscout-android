@@ -52,6 +52,7 @@ import io.github.openwarpkit.warpscout.ui.screen.AboutScreen
 import io.github.openwarpkit.warpscout.ui.screen.ConfigScreen
 import io.github.openwarpkit.warpscout.ui.screen.HistoryScreen
 import io.github.openwarpkit.warpscout.ui.screen.OnboardingScreen
+import io.github.openwarpkit.warpscout.ui.screen.ProfilesScreen
 import io.github.openwarpkit.warpscout.ui.screen.ReportScreen
 import io.github.openwarpkit.warpscout.ui.screen.ScanScreen
 import io.github.openwarpkit.warpscout.ui.screen.SettingsScreen
@@ -292,7 +293,10 @@ private fun AppNavHost(
                 onOpenScan = { navController.navigatePrimary("scan") }
             )
         }
-        composable("settings") { SettingsScreen(viewModel, onAbout = { navController.navigate("about") }) }
+        composable("settings") {
+            SettingsScreen(viewModel, onAbout = { navController.navigate("about") }, onProfiles = { navController.navigate("profiles") })
+        }
+        composable("profiles") { ProfilesScreen(viewModel, onBack = { navController.popBackStack() }) }
         composable("about") { AboutScreen(viewModel, onBack = { navController.popBackStack() }) }
         composable("report/{historyId}") { entry ->
             val historyId = entry.arguments?.getString("historyId")?.toLongOrNull()
@@ -326,7 +330,7 @@ private fun primaryRouteFor(route: String?): String? = when {
     route == "history" -> "history"
     route == "tools" -> "tools"
     route == "settings" -> "settings"
-    route == "about" -> "settings"
+    route == "about" || route == "profiles" -> "settings"
     route?.startsWith("report/") == true -> "history"
     route?.startsWith("config/") == true -> "history"
     else -> null

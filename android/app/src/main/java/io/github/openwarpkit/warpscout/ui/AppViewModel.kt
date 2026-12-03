@@ -161,6 +161,12 @@ class AppViewModel @Inject constructor(
 
     fun renameProfile(number: Int, name: String) = changeProfile { accountStore.rename(number, name) }
 
+    fun removeProfile(number: Int) = changeProfile {
+        accountStore.remove(number)
+        mutableConfigDocument.value = null
+        mutableHasAccount.value = accountStore.profiles.value.entries.isNotEmpty()
+    }
+
     private fun changeProfile(action: suspend () -> Unit) {
         if (operation.value.running) return
         viewModelScope.launch {
@@ -388,8 +394,8 @@ class AppViewModel @Inject constructor(
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching {
-                accountStore.clear()
                 historyDao.clearAll()
+                accountStore.clear()
                 settingsStore.clear()
                 toolResultStore.clear()
                 exportManager.clearCache()
