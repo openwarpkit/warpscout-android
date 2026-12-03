@@ -30,3 +30,19 @@
   - `warpscout-android_1.6.0_universal.apk`, ID `793007524`, SHA-256 `819fd0a0c6aa536c15123a101cb1405e97998ef901ea5e125e08312a646c8c30`.
   - `warpscout-android_1.6.0_x86_64.apk`, ID `793007539`, SHA-256 `11929692f7006eaa7848cf6c4cb432faae4c3f3c585335b6c83e5c2daeb30da6`.
 - All four APKs use the v1.5.2 signing certificate. The APK and notices digests match `SHA256SUMS`.
+
+## Android v1.7.0 (2026-12-03)
+
+- Change `WSA-2026-12-03-001` in `openwarpkit/warpscout-android`.
+- Release source `2af0ccce086371e5e1e529998feef9e30b0718c7`, tag `android-v1.7.0`, tag object `83f90a9914d50818a457828354bcb25a01ec8aca`.
+- Upstream `vernette/warpscout` v0.18.0 at `484fdf9a8e022a0a06fc451b8906057788cfa256`.
+- [Candidate CI](https://github.com/openwarpkit/warpscout-android/actions/runs/47023875788) and [release workflow](https://github.com/openwarpkit/warpscout-android/actions/runs/47029813429) passed. The signed universal APK launched on the emulator.
+- [GitHub Release v1.7.0](https://github.com/openwarpkit/warpscout-android/releases/tag/android-v1.7.0), ID `467231492`, published 2026-12-03 06:54:11 MSK. The published English and Russian notes match the approved tag message.
+- All four downloaded APKs report version `1.7.0` (`1007000`) and match the v1.6.0 signing certificate, SHA-256 `9aa1cad220ba62c483148af605a3bd04c10cc9a4d8ce2e64fc8b7eca32eb834b`. The release asset digests and checksum manifest were verified.
+- Published assets with GitHub IDs and SHA-256 digests.
+  - `SHA256SUMS`, ID `825405898`, SHA-256 `ad5dc5e802ca6812d7890f9dd6cbe15fd28898b7320c31d2cb779fe31f7887fe`.
+  - `THIRD_PARTY_NOTICES.md`, ID `825405897`, SHA-256 `af5878d89fe4df1494fafb15558f5b5d9aa9747e44594b765aa88335ff0bf5cc`.
+  - `warpscout-android_1.7.0_arm64-v8a.apk`, ID `825405906`, SHA-256 `18d1f8162c3f0d70d7609995a84fb7d774f7959cb79bbe47c16620fd501162a7`.
+  - `warpscout-android_1.7.0_armeabi-v7a.apk`, ID `825405901`, SHA-256 `8396076ca6c3030bd77f990528d01621403d1eb3186c350e70e3ceaa7041cdc8`.
+  - `warpscout-android_1.7.0_universal.apk`, ID `825405904`, SHA-256 `fdd90a9cf8d7d5a04a124aa9f4c26203b6dc9b87eb5f1aa8c7c4e56fe39487b2`.
+  - `warpscout-android_1.7.0_x86_64.apk`, ID `825405900`, SHA-256 `6e6ef6bb7dc5a027aa47489a176dbc2ce4ba2f5f9da50419cef185e50c8db870`.
