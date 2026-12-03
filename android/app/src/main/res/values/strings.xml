@@ -261,6 +261,9 @@
     <string name="update_later">Not now</string>
     <string name="update_operation_in_progress">Finish or stop the current operation before updating.</string>
     <string name="downloading_update">Downloading update</string>
+    <string name="update_queued">Queued</string>
+    <string name="update_download_paused">Download paused</string>
+    <string name="update_verifying_file">Verifying file</string>
     <string name="downloading_update_message">WarpScout %1$s is downloading in the background. You can leave the app open or switch to another app.</string>
     <string name="update_download_progress">%1$.1f of %2$.1f MB</string>
     <string name="update_download_progress_unknown">%1$.1f MB downloaded</string>

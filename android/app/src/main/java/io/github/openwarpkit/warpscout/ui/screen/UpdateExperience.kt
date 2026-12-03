@@ -204,7 +204,12 @@ fun UpdateWizardScreen(
                             )
                             Spacer(Modifier.height(24.dp))
                             UpdateHeading(
-                                stringResource(R.string.downloading_update),
+                                stringResource(when (stage.phase) {
+                                    DownloadPhase.Queued -> R.string.update_queued
+                                    DownloadPhase.Receiving -> R.string.downloading_update
+                                    DownloadPhase.Paused -> R.string.update_download_paused
+                                    DownloadPhase.Verifying -> R.string.update_verifying_file
+                                }),
                                 if (stage.phase == DownloadPhase.Receiving) {
                                     stringResource(R.string.downloading_update_message, stage.update.version)
                                 } else null
