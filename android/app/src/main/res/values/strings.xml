@@ -82,6 +82,7 @@
     <string name="through_endpoint">Outer endpoint</string>
     <string name="inner_wg">Inner WG</string>
     <string name="inner_awg">Inner AWG</string>
+    <string name="inner_awg31">Inner AWG 3.1</string>
     <string name="history_title">Scan history</string>
     <string name="history_empty">Completed and interrupted scans will appear here.</string>
     <string name="status_completed">Completed</string>
@@ -92,6 +93,7 @@
     <string name="tools_title">Tools</string>
     <string name="find_junk">Find AWG junk</string>
     <string name="find_junk_description">Find a reusable junk and I1 profile.</string>
+    <string name="find_junk_i1_hint">Leave blank to try the built-in profiles. Enter a custom I1, or enter none to search without an initial packet.</string>
     <string name="find_sni">Find MASQUE SNI</string>
     <string name="find_sni_description">Find a reusable SNI profile for H3 or H2.</string>
     <string name="socks">SOCKS proxy</string>

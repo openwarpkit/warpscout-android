@@ -10,6 +10,18 @@ enum class ScanPreset(val id: String) {
 
 const val DEFAULT_SCAN_PROTOCOL = "awg"
 
+internal data class TunnelProtocol(val id: String, val label: String)
+
+internal val tunnelProtocols = listOf(
+    TunnelProtocol("wg", "WG"),
+    TunnelProtocol("awg", "AWG"),
+    TunnelProtocol("awg31", "AWG 3.1"),
+    TunnelProtocol("masque", "MASQUE H3"),
+    TunnelProtocol("masque-h2", "MASQUE H2")
+)
+
+internal fun String.isAwgProtocol() = this == "awg" || this == "awg31"
+
 data class ExpertScanOptions(
     val protocol: String = DEFAULT_SCAN_PROTOCOL,
     val innerProtocol: String = "wg",

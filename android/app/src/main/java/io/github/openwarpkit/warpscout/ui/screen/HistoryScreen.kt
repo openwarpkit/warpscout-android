@@ -160,7 +160,7 @@ private fun HistoryRow(item: HistoryEntity) {
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                listOf(item.preset, item.protocol.uppercase()).filter(String::isNotBlank).joinToString(" / "),
+                listOf(item.preset, protocolSummaryLabel(item.protocol)).filter(String::isNotBlank).joinToString(" / "),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f)
             )

@@ -6,6 +6,16 @@ import org.junit.Test
 
 class ReportScreenTest {
     @Test
+    fun keepsAwg31LabelAndI1ForNestedScan() {
+        val settings = scanSettings("standard", "wg", StoredScanOptions(
+            protocol = "wg", innerProtocol = "awg31", throughEndpoint = "192.0.2.1:2408", awgI1 = "none"
+        )).associate { it.id to it.value }
+
+        assertEquals("AWG 3.1", protocolSummaryLabel(settings.getValue(ScanSettingId.InnerProtocol)))
+        assertEquals("none", settings[ScanSettingId.AWGI1])
+    }
+
+    @Test
     fun rendersCountryFlagFromIsoCode() {
         assertEquals("\uD83C\uDDF7\uD83C\uDDFA", countryFlag("ru"))
         assertEquals("", countryFlag("RUS"))

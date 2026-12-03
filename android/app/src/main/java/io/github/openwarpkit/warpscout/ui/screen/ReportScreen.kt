@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.StoredScanOptions
+import io.github.openwarpkit.warpscout.core.isAwgProtocol
+import io.github.openwarpkit.warpscout.core.tunnelProtocols
 import io.github.openwarpkit.warpscout.core.parseStoredScanOptions
 import io.github.openwarpkit.warpscout.data.HistoryEntity
 import io.github.openwarpkit.warpscout.data.ReportImageColumn
@@ -345,7 +347,7 @@ private fun ReportContent(
             historyId = item.id,
             title = imageTitle,
             metadata = listOf(
-                imageProtocol to item.protocol.uppercase(),
+                imageProtocol to protocolSummaryLabel(item.protocol),
                 imageWorking to "$working / $tested",
                 imageDate to formattedDate
             ),
@@ -547,7 +549,7 @@ private fun ReportContent(
                             actionsEnabled,
                             onViewConfig
                         )
-                        "awg" -> ConfigButton(
+                        "awg", "awg31" -> ConfigButton(
                             R.string.amneziawg_config,
                             "amneziawg",
                             actionsEnabled,
@@ -648,12 +650,11 @@ private fun localizedScanSettingValue(setting: ScanSettingValue): String = when 
     else -> setting.value
 }
 
-private fun protocolDisplayName(protocol: String): String = when (protocol.lowercase(Locale.ROOT)) {
-    "awg" -> "AWG"
-    "masque" -> "MASQUE H3"
-    "masque-h2" -> "MASQUE H2"
-    else -> "WG"
-}
+private fun protocolDisplayName(protocol: String): String =
+    tunnelProtocols.firstOrNull { it.id.equals(protocol, ignoreCase = true) }?.label ?: "WG"
+
+internal fun protocolSummaryLabel(protocol: String): String =
+    if (protocol.equals("awg31", ignoreCase = true)) protocolDisplayName(protocol) else protocol.uppercase(Locale.ROOT)
 
 internal fun scanSettings(preset: String, reportProtocol: String, optionsJson: String): List<ScanSettingValue> {
     return scanSettings(preset, reportProtocol, parseStoredScanOptions(optionsJson))
@@ -729,7 +730,7 @@ internal fun scanSettings(
                 if (options.speedTest || bestBy == "speed") "enabled" else "disabled"
             )
         )
-        if (protocol == "awg") {
+        if (protocol.isAwgProtocol() || (through.isNotEmpty() && options.innerProtocol.isAwgProtocol())) {
             add(ScanSettingValue(ScanSettingId.AWGAutoI1, if (options.awgAutoI1) "enabled" else "disabled"))
             val junkCount = options.awgJunkCount.takeIf { it > 0 } ?: 6
             val junkMin = options.awgJunkMin.takeIf { it > 0 } ?: 10

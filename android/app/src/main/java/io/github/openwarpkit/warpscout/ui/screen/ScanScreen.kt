@@ -47,6 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.DEFAULT_SCAN_PROTOCOL
 import io.github.openwarpkit.warpscout.core.ExpertScanOptions
+import io.github.openwarpkit.warpscout.core.isAwgProtocol
+import io.github.openwarpkit.warpscout.core.tunnelProtocols
 import io.github.openwarpkit.warpscout.core.OperationRequest
 import io.github.openwarpkit.warpscout.core.ScanPreset
 import io.github.openwarpkit.warpscout.core.resolveScanOptions
@@ -54,8 +56,6 @@ import io.github.openwarpkit.warpscout.ui.AppViewModel
 import io.github.openwarpkit.warpscout.ui.components.ScanStartButton
 import org.json.JSONArray
 import org.json.JSONObject
-
-private data class ProtocolChoice(val id: String, val label: String)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -259,12 +259,7 @@ fun ScanScreen(viewModel: AppViewModel) {
                     HorizontalDivider()
                     Text(stringResource(R.string.protocol), style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            ProtocolChoice("wg", "WG"),
-                            ProtocolChoice("awg", "AWG"),
-                            ProtocolChoice("masque", "MASQUE H3"),
-                            ProtocolChoice("masque-h2", "MASQUE H2")
-                        ).forEach { choice ->
+                        tunnelProtocols.forEach { choice ->
                             FilterChip(
                                 selected = protocol == choice.id,
                                 onClick = {
@@ -342,7 +337,7 @@ fun ScanScreen(viewModel: AppViewModel) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (protocol == "awg") {
+                    if (protocol.isAwgProtocol() || (nested && innerProtocol.isAwgProtocol())) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             NumberField(junkCount, { junkCount = it }, "Jc", Modifier.weight(1f))
                             NumberField(junkMin, { junkMin = it }, "Jmin", Modifier.weight(1f))
@@ -471,6 +466,7 @@ fun ScanScreen(viewModel: AppViewModel) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = innerProtocol == "wg", onClick = { innerProtocol = "wg" }, label = { Text(stringResource(R.string.inner_wg)) })
                             FilterChip(selected = innerProtocol == "awg", onClick = { innerProtocol = "awg" }, label = { Text(stringResource(R.string.inner_awg)) })
+                            FilterChip(selected = innerProtocol == "awg31", onClick = { innerProtocol = "awg31" }, label = { Text(stringResource(R.string.inner_awg31)) })
                         }
                     }
                 }

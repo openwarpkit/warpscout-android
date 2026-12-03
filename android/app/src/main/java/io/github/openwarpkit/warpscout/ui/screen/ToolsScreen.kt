@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.OperationRequest
+import io.github.openwarpkit.warpscout.core.tunnelProtocols
 import io.github.openwarpkit.warpscout.data.TextDocument
 import io.github.openwarpkit.warpscout.data.ToolSearchResult
 import io.github.openwarpkit.warpscout.ui.AppViewModel
@@ -72,15 +73,6 @@ private data class DiscoveryAttempt(
     val total: Int,
     val completed: Boolean,
     val selected: Boolean
-)
-
-internal data class SocksProtocolOption(val id: String, val label: String)
-
-internal val socksProtocolOptions = listOf(
-    SocksProtocolOption("wg", "WG"),
-    SocksProtocolOption("awg", "AWG"),
-    SocksProtocolOption("masque", "MASQUE H3"),
-    SocksProtocolOption("masque-h2", "MASQUE H2")
 )
 
 internal data class SocksOperationParameters(
@@ -104,6 +96,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit) {
     var socksProtocolExpanded by remember { mutableStateOf(false) }
     var showSocksInstructions by remember { mutableStateOf(false) }
     var expandedOperation by rememberSaveable { mutableStateOf<String?>(null) }
+    var junkI1 by rememberSaveable { mutableStateOf("") }
     var pendingDocument by remember { mutableStateOf<TextDocument?>(null) }
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val document = pendingDocument
@@ -159,6 +152,17 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit) {
                 enabled = !operation.running,
                 lastResult = results.junk,
                 expanded = expandedOperation == "find-junk",
+                parameters = {
+                    OutlinedTextField(
+                        value = junkI1,
+                        onValueChange = { junkI1 = it },
+                        label = { Text("I1") },
+                        supportingText = { Text(stringResource(R.string.find_junk_i1_hint)) },
+                        enabled = !operation.running,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
                 onToggleLast = {
                     expandedOperation = if (expandedOperation == "find-junk") null else "find-junk"
                 },
@@ -169,6 +173,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit) {
                         .put("jobs", 10)
                         .put("samplePerSubnet", 3)
                         .put("tunnelPingCount", 10)
+                        .apply { junkI1.trim().takeIf(String::isNotEmpty)?.let { put("awgI1", it) } }
                         .toString()
                     viewModel.start(OperationRequest("find-junk", payload, protocol = "awg"))
                 },
@@ -223,7 +228,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit) {
                     expanded = socksProtocolExpanded,
                     onExpandedChange = { socksProtocolExpanded = !socksProtocolExpanded }
                 ) {
-                    val selectedProtocol = socksProtocolOptions.first { it.id == socksProtocol }
+                    val selectedProtocol = tunnelProtocols.first { it.id == socksProtocol }
                     OutlinedTextField(
                         value = selectedProtocol.label,
                         onValueChange = {},
@@ -241,7 +246,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit) {
                         expanded = socksProtocolExpanded,
                         onDismissRequest = { socksProtocolExpanded = false }
                     ) {
-                        socksProtocolOptions.forEach { option ->
+                        tunnelProtocols.forEach { option ->
                             DropdownMenuItem(
                                 text = { Text(option.label) },
                                 onClick = {
@@ -306,7 +311,7 @@ internal fun socksOperationParameters(
     port: Int,
     protocol: String
 ): SocksOperationParameters {
-    require(socksProtocolOptions.any { it.id == protocol })
+    require(tunnelProtocols.any { it.id == protocol })
     return SocksOperationParameters(
         endpoint = endpoint,
         port = port,
@@ -337,11 +342,13 @@ private fun ToolSection(
     onStart: () -> Unit,
     onApply: (ToolSearchResult) -> Unit,
     onSave: (TextDocument) -> Unit,
-    onShare: (TextDocument) -> Unit
+    onShare: (TextDocument) -> Unit,
+    parameters: @Composable () -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge)
         Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        parameters()
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = onStart, enabled = enabled) { Text(stringResource(R.string.start)) }
             OutlinedButton(onClick = onToggleLast, enabled = lastResult != null) {
@@ -476,7 +483,7 @@ private fun DiscoveryAttemptRow(index: Int, attempt: DiscoveryAttempt) {
 private fun requestParameters(operation: String, request: JSONObject?): String {
     if (request == null) return "-"
     val keys = when (operation) {
-        "find-junk" -> listOf("protocol", "timeoutSec", "jobs", "samplePerSubnet", "tunnelPingCount")
+        "find-junk" -> listOf("protocol", "timeoutSec", "jobs", "samplePerSubnet", "tunnelPingCount", "awgI1")
         else -> listOf("protocol", "timeoutSec", "jobs", "samplePerSubnet", "tunnelPingCount", "masqueAttempts")
     }
     return keys.mapNotNull { key ->

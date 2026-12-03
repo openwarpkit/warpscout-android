@@ -82,6 +82,7 @@
     <string name="through_endpoint">Внешний адрес</string>
     <string name="inner_wg">Внутренний WG</string>
     <string name="inner_awg">Внутренний AWG</string>
+    <string name="inner_awg31">Внутренний AWG 3.1</string>
     <string name="history_title">История сканирований</string>
     <string name="history_empty">Завершённые и прерванные сканирования появятся здесь.</string>
     <string name="status_completed">Завершено</string>
@@ -92,6 +93,7 @@
     <string name="tools_title">Инструменты</string>
     <string name="find_junk">Поиск AWG junk</string>
     <string name="find_junk_description">Поиск сохраняемого профиля junk и I1.</string>
+    <string name="find_junk_i1_hint">Оставьте поле пустым для перебора встроенных профилей. Введите свой I1 или none для поиска без первого пакета.</string>
     <string name="find_sni">Поиск MASQUE SNI</string>
     <string name="find_sni_description">Поиск сохраняемого профиля SNI для H3 или H2.</string>
     <string name="socks">SOCKS-прокси</string>

@@ -1,5 +1,6 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import io.github.openwarpkit.warpscout.core.tunnelProtocols
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -7,8 +8,8 @@ class ToolsScreenTest {
     @Test
     fun `SOCKS offers every protocol supported by the core`() {
         assertEquals(
-            listOf("wg", "awg", "masque", "masque-h2"),
-            socksProtocolOptions.map(SocksProtocolOption::id)
+            listOf("wg", "awg", "awg31", "masque", "masque-h2"),
+            tunnelProtocols.map { it.id }
         )
     }
 
