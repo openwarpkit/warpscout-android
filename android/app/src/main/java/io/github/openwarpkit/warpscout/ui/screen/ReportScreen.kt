@@ -305,8 +305,9 @@ private fun ReportContent(
         visibleReportColumns(results, hideEmptyColumns)
     }
     val displayedResults = remember(results, sort) { sortReportResults(results, sort) }
-    val settings = remember(item.preset, item.protocol, item.optionsJson) {
-        scanSettings(item.preset, item.protocol, item.optionsJson)
+    val options = remember(item.optionsJson) { parseStoredScanOptions(item.optionsJson) }
+    val settings = remember(item.preset, item.protocol, options) {
+        scanSettings(item.preset, item.protocol, options)
     }
     val displayedSettings = settings.map { setting ->
         DisplayScanSetting(
@@ -542,25 +543,8 @@ private fun ReportContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    when (item.protocol.lowercase()) {
-                        "wg" -> ConfigButton(
-                            R.string.wireguard_config,
-                            "wireguard",
-                            actionsEnabled,
-                            onViewConfig
-                        )
-                        "awg", "awg31" -> ConfigButton(
-                            R.string.amneziawg_config,
-                            "amneziawg",
-                            actionsEnabled,
-                            onViewConfig
-                        )
-                        "masque", "masque-h2" -> ConfigButton(
-                            R.string.usque_config,
-                            "usque",
-                            actionsEnabled,
-                            onViewConfig
-                        )
+                    nativeConfigFormat(item.protocol, options)?.let { format ->
+                        ConfigButton(configTitleResource(format), format, actionsEnabled, onViewConfig)
                     }
                     ConfigButton(R.string.mihomo_config, "mihomo", actionsEnabled, onViewConfig)
                 }
@@ -656,8 +640,14 @@ private fun protocolDisplayName(protocol: String): String =
 internal fun protocolSummaryLabel(protocol: String): String =
     if (protocol.equals("awg31", ignoreCase = true)) protocolDisplayName(protocol) else protocol.uppercase(Locale.ROOT)
 
-internal fun scanSettings(preset: String, reportProtocol: String, optionsJson: String): List<ScanSettingValue> {
-    return scanSettings(preset, reportProtocol, parseStoredScanOptions(optionsJson))
+internal fun nativeConfigFormat(reportProtocol: String, options: StoredScanOptions): String? {
+    val protocol = options.protocol.ifBlank { reportProtocol }.lowercase(Locale.ROOT)
+    return when (protocol) {
+        "wg" -> if (options.throughEndpoint.isNotBlank() && options.innerProtocol.isAwgProtocol()) "amneziawg" else "wireguard"
+        "awg", "awg31" -> "amneziawg"
+        "masque", "masque-h2" -> "usque"
+        else -> null
+    }
 }
 
 internal fun scanSettings(

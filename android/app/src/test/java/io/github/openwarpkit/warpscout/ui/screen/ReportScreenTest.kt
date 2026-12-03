@@ -6,6 +6,14 @@ import org.junit.Test
 
 class ReportScreenTest {
     @Test
+    fun offersAmneziaConfigWhenOnlyTheInnerTunnelUsesAwg31() {
+        val nested = StoredScanOptions(protocol = "wg", throughEndpoint = "192.0.2.1:2408", innerProtocol = "awg31")
+        assertEquals("amneziawg", nativeConfigFormat("wg", nested))
+        assertEquals("wireguard", nativeConfigFormat("wg", nested.copy(throughEndpoint = "")))
+        assertEquals("amneziawg", nativeConfigFormat("awg31", StoredScanOptions()))
+    }
+
+    @Test
     fun keepsAwg31LabelAndI1ForNestedScan() {
         val settings = scanSettings("standard", "wg", StoredScanOptions(
             protocol = "wg", innerProtocol = "awg31", throughEndpoint = "192.0.2.1:2408", awgI1 = "none"

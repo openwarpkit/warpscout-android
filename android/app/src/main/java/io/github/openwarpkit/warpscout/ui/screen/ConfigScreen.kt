@@ -1,5 +1,6 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -57,8 +58,11 @@ fun ConfigScreen(
     val item = history.firstOrNull { it.id == historyId }
     val document = result?.getOrNull()?.takeIf { it.historyId == historyId && it.format == format }
     val snackbar = remember { SnackbarHostState() }
+    val mimeType = document?.fileName?.substringAfterLast('.')?.let {
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(it)
+    } ?: "application/octet-stream"
     val createDocument = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/plain")
+        ActivityResultContracts.CreateDocument(mimeType)
     ) { uri ->
         if (uri != null && document != null) viewModel.saveConfig(document, uri)
     }
@@ -76,7 +80,7 @@ fun ConfigScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(configTitle(format)) },
+                title = { Text(stringResource(configTitleResource(format))) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -173,13 +177,10 @@ private fun MessageBox(message: String, modifier: Modifier) {
     }
 }
 
-@Composable
-private fun configTitle(format: String): String = stringResource(
-    when (format) {
-        "wireguard" -> R.string.wireguard_config
-        "amneziawg" -> R.string.amneziawg_config
-        "usque" -> R.string.usque_config
-        "mihomo" -> R.string.mihomo_config
-        else -> R.string.config_preview
-    }
-)
+internal fun configTitleResource(format: String): Int = when (format) {
+    "wireguard" -> R.string.wireguard_config
+    "amneziawg" -> R.string.amneziawg_config
+    "usque" -> R.string.usque_config
+    "mihomo" -> R.string.mihomo_config
+    else -> R.string.config_preview
+}
