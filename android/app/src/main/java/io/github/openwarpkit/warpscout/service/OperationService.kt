@@ -17,6 +17,7 @@ import io.github.openwarpkit.warpscout.core.CoreBridge
 import io.github.openwarpkit.warpscout.core.OperationRepository
 import io.github.openwarpkit.warpscout.core.OperationState
 import io.github.openwarpkit.warpscout.data.AccountStore
+import io.github.openwarpkit.warpscout.data.DuplicateAccountException
 import io.github.openwarpkit.warpscout.data.HistoryDao
 import io.github.openwarpkit.warpscout.data.HistoryEntity
 import io.github.openwarpkit.warpscout.data.ToolResultStore
@@ -97,36 +98,37 @@ class OperationService : Service() {
         registerNetworkCallback()
 
         activeJob = serviceScope.launch {
-            if (operation == "scan") {
-                activeHistoryId = historyDao.insert(
-                    HistoryEntity(
-                        operation = operation,
-                        protocol = protocol,
-                        preset = preset,
-                        status = "Running",
-                        startedAt = initial.startedAt,
-                        finishedAt = null,
-                        progressCompleted = 0,
-                        progressTotal = 0,
-                        workingCount = 0,
-                        tornDownCount = 0,
-                        bestEndpoint = null,
-                        optionsJson = payload,
-                        resultJson = null
-                    )
-                )
-                operations.update { it.copy(historyId = activeHistoryId) }
-            }
-
             val error = runCatching {
-                val accountJson = if (operation == "register") "" else accountStore.read().orEmpty()
-                if (operation != "register" && accountJson.isBlank()) {
+                val account = if (operation == "register") null else accountStore.current()
+                if (operation != "register" && account == null) {
                     throw IllegalStateException(getString(R.string.account_required))
                 }
+                if (operation == "scan") {
+                    activePayloadJson = JSONObject(payload).put("profileNumber", requireNotNull(account).number).toString()
+                    activeHistoryId = historyDao.insert(
+                        HistoryEntity(
+                            operation = operation,
+                            protocol = protocol,
+                            preset = preset,
+                            status = "Running",
+                            startedAt = initial.startedAt,
+                            finishedAt = null,
+                            progressCompleted = 0,
+                            progressTotal = 0,
+                            workingCount = 0,
+                            tornDownCount = 0,
+                            bestEndpoint = null,
+                            optionsJson = activePayloadJson,
+                            resultJson = null
+                        )
+                    )
+                    operations.update { it.copy(historyId = activeHistoryId) }
+                }
+
                 val request = JSONObject()
                     .put("schemaVersion", 1)
                     .put("operation", operation)
-                    .put("accountJson", accountJson)
+                    .put("accountJson", account?.json.orEmpty())
                     .put("payload", JSONObject(payload))
                     .toString()
                 bridge.start(request, ::handleEvent)
@@ -273,6 +275,7 @@ class OperationService : Service() {
             },
             errorMessage = when {
                 stoppedByNetwork.get() -> getString(R.string.network_lost)
+                operationError is DuplicateAccountException -> getString(R.string.duplicate_account)
                 stoppedByUser.get() -> null
                 operationError != null && previous.errorMessage == null -> operationError.message ?: getString(R.string.operation_failed)
                 else -> previous.errorMessage

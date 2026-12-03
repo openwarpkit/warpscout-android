@@ -21,7 +21,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,25 +36,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.ui.AppViewModel
 import io.github.openwarpkit.warpscout.ui.components.OperationPanel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun OnboardingScreen(viewModel: AppViewModel) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val operation by viewModel.operation.collectAsStateWithLifecycle()
     val accountError by viewModel.accountError.collectAsStateWithLifecycle()
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val value = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }
-                if (value != null) viewModel.importAccount(value)
-            }
-        }
+        if (uri != null) viewModel.importAccount(context, uri)
     }
 
     Column(

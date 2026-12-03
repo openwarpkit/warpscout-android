@@ -13,6 +13,7 @@ import io.github.openwarpkit.warpscout.core.OperationRepository
 import io.github.openwarpkit.warpscout.core.OperationRequest
 import io.github.openwarpkit.warpscout.core.historyScanProfile
 import io.github.openwarpkit.warpscout.data.AccountStore
+import io.github.openwarpkit.warpscout.data.DuplicateAccountException
 import io.github.openwarpkit.warpscout.data.AppSettings
 import io.github.openwarpkit.warpscout.data.ConfigDocument
 import io.github.openwarpkit.warpscout.data.ExportManager
@@ -39,6 +40,7 @@ import io.github.openwarpkit.warpscout.data.shouldAutomaticallyCheck
 import io.github.openwarpkit.warpscout.data.toAvailableUpdate
 import io.github.openwarpkit.warpscout.service.UpdateNotifier
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,6 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import javax.inject.Inject
 
@@ -78,6 +81,7 @@ class AppViewModel @Inject constructor(
 
     private val mutableAccountError = MutableStateFlow<String?>(null)
     val accountError: StateFlow<String?> = mutableAccountError.asStateFlow()
+    val profiles = accountStore.profiles
 
     private val mutableUpdateResult = MutableStateFlow<Result<UpdateResult>?>(null)
     val updateResult: StateFlow<Result<UpdateResult>?> = mutableUpdateResult.asStateFlow()
@@ -136,18 +140,38 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch { initializeUpdates() }
     }
 
-    fun importAccount(value: String) {
+    fun importAccount(context: Context, uri: Uri) {
+        if (operation.value.running) return
         viewModelScope.launch {
-            runCatching { accountStore.write(value) }
+            runCatching {
+                val value = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }
+                accountStore.write(requireNotNull(value))
+            }
                 .onSuccess {
                     mutableAccountError.value = null
                     mutableHasAccount.value = true
                 }
-                .onFailure { mutableAccountError.value = "invalid_account" }
+                .onFailure { mutableAccountError.value = if (it is DuplicateAccountException) "duplicate_account" else "invalid_account" }
+        }
+    }
+
+    fun selectProfile(number: Int) = changeProfile { accountStore.select(number) }
+
+    fun renameProfile(number: Int, name: String) = changeProfile { accountStore.rename(number, name) }
+
+    private fun changeProfile(action: suspend () -> Unit) {
+        if (operation.value.running) return
+        viewModelScope.launch {
+            runCatching { action() }.onSuccess { mutableAccountError.value = null }
+                .onFailure { mutableAccountError.value = "operation_failed" }
         }
     }
 
     fun registerAccount() {
+        if (operation.value.running) return
+        mutableAccountError.value = null
         val currentSettings = settings.value
         val payload = JSONObject()
             .put("proxy", "")
@@ -391,7 +415,14 @@ class AppViewModel @Inject constructor(
     }
 
     private fun refreshAccount() {
-        viewModelScope.launch { mutableHasAccount.value = accountStore.hasAccount() }
+        viewModelScope.launch {
+            runCatching { accountStore.hasAccount() }
+                .onSuccess { mutableHasAccount.value = it }
+                .onFailure {
+                    mutableAccountError.value = "invalid_account"
+                    mutableHasAccount.value = false
+                }
+        }
     }
 
     private suspend fun initializeUpdates() {

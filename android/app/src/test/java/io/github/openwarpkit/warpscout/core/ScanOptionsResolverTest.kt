@@ -7,6 +7,15 @@ import org.junit.Test
 
 class ScanOptionsResolverTest {
     @Test
+    fun telegramCheckIsOptInAndRoundTripsThroughHistory() {
+        val expert = ExpertScanOptions(checkTelegram = true)
+        assertFalse(resolveScanOptions(ScanPreset.Standard, false, expert).checkTelegram)
+        assertTrue(resolveScanOptions(ScanPreset.Standard, true, expert).checkTelegram)
+        val profile = historyScanProfile(1, "standard", "awg", StoredScanOptions(checkTelegram = true))
+        assertTrue(profile.expert.checkTelegram)
+    }
+
+    @Test
     fun automaticI1IgnoresManualInput() {
         val resolved = resolveScanOptions(
             ScanPreset.Standard, true, ExpertScanOptions(awgI1 = "<r 4>")

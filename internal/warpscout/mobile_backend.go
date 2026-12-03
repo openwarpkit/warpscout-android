@@ -499,6 +499,7 @@ func mobileScanOptions(scan core.ScanOptions) (options, error) {
 	}
 	opts := options{
 		tunnelParallel: positiveOr(scan.Jobs, defaultTunnelJobs),
+		checkTelegram:  scan.CheckTelegram,
 		timeoutSec:     positiveOr(scan.TimeoutSec, 2),
 		perSubnet:      scan.SamplePerSubnet,
 		tunPingCount:   scan.TunnelPingCount,
@@ -740,6 +741,7 @@ func mobileEndpoint(result endpointResult) core.EndpointResult {
 		location = country
 	}
 	return core.EndpointResult{
+		Telegram:       result.telegram,
 		Endpoint:       result.endpoint,
 		Region:         region,
 		Node:           node,
@@ -864,6 +866,7 @@ func (e *mobileEmitter) Emit(message tea.Msg) {
 		event.Completed = e.completed
 	case foundMsg:
 		endpoint := core.EndpointResult{
+			Telegram:       value.result.telegram,
 			Endpoint:       value.endpoint,
 			Region:         value.exit,
 			Node:           value.colo,

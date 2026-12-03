@@ -48,6 +48,7 @@ const (
 )
 
 type endpointResult struct {
+	telegram *bool
 	ip       netip.Addr
 	endpoint string
 	exit     metaResult

@@ -106,6 +106,8 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit) {
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            AccountProfileSection(viewModel)
+            HorizontalDivider()
             SettingSwitch(
                 title = stringResource(R.string.relay),
                 description = stringResource(R.string.relay_description),

@@ -16,6 +16,7 @@ import (
 )
 
 type options struct {
+	checkTelegram  bool
 	tunnelParallel int
 	timeoutSec     int
 	perSubnet      int

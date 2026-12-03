@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="current_profile">Текущий профиль</string>
+    <string name="switch_profile">Сменить профиль</string>
+    <string name="rename_profile">Переименовать</string>
+    <string name="profile_name">Название профиля</string>
+    <string name="save_profile">Сохранить</string>
+    <string name="private_key">Приватный ключ</string>
+    <string name="duplicate_account">Этот аккаунт уже добавлен.</string>
+    <string name="check_telegram">Проверять доступность Telegram</string>
+    <string name="check_telegram_description">Для каждого рабочего адреса проверяются пять дата-центров Telegram. В таблице появится «Да», если ответят все пять.</string>
+    <string name="telegram_yes">Да</string>
+    <string name="telegram_no">Нет</string>
     <string name="app_name">WarpScout</string>
     <string name="nav_scan">Сканирование</string>
     <string name="nav_history">История</string>
@@ -218,9 +229,9 @@
     <string name="loading_config">Создание конфигурации</string>
     <string name="config_unavailable">Конфигурация недоступна.</string>
     <string name="clear_app_data">Очистить данные приложения</string>
-    <string name="clear_app_data_description">Удаляет WARP-аккаунт, историю сканирований и настройки приложения.</string>
+    <string name="clear_app_data_description">Удаляет все WARP-профили, историю сканирований и настройки приложения.</string>
     <string name="clear_data_confirm_title">Очистить данные приложения?</string>
-    <string name="clear_data_confirm_message">Аккаунт и история сканирований будут удалены. Приложение вернется к регистрации аккаунта.</string>
+    <string name="clear_data_confirm_message">Все профили и история сканирований будут удалены. Приложение вернётся к регистрации аккаунта.</string>
     <string name="clear_data">Очистить данные</string>
     <string name="cancel">Отмена</string>
     <string name="scan_dock_progress">%1$d / %2$d · рабочих %3$d</string>

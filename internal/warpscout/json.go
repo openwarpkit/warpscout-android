@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	jsonSchemaURL = "https://raw.githubusercontent.com/vernette/warpscout/master/schema/warpscout-v1.schema.json"
-	jsonVersion   = 1
+	jsonSchemaURL    = "https://raw.githubusercontent.com/vernette/warpscout/master/schema/warpscout-v1.schema.json"
+	androidSchemaURL = "https://raw.githubusercontent.com/openwarpkit/warpscout-android/android/schema/warpscout-v1.schema.json"
+	jsonVersion      = 1
 )
 
 const (
@@ -28,6 +29,7 @@ const (
 )
 
 type jsonEndpoint struct {
+	Telegram    *bool    `json:"telegram,omitempty"`
 	Endpoint    string   `json:"endpoint"`
 	IP          string   `json:"ip"`
 	Port        int      `json:"port"`
@@ -94,6 +96,7 @@ func optMS(d time.Duration) *float64 {
 
 func toJSONEndpoint(r endpointResult) jsonEndpoint {
 	ep := jsonEndpoint{
+		Telegram:    r.telegram,
 		Endpoint:    r.endpoint,
 		IP:          r.ip.String(),
 		SeenAs:      optString(r.exit.loc),
@@ -173,6 +176,9 @@ func RenderJSONReport(report core.ScanReport, scan core.ScanOptions) (string, er
 		Torn:    []jsonEndpoint{},
 	}
 	picked := make(map[string]bool)
+	if scan.CheckTelegram {
+		result.Schema = androidSchemaURL
+	}
 	for _, saved := range report.Results {
 		if !saved.Working {
 			continue
@@ -183,6 +189,7 @@ func RenderJSONReport(report core.ScanReport, scan core.ScanOptions) (string, er
 			city = ""
 		}
 		ep := toJSONEndpoint(endpointResult{
+			telegram: saved.Telegram,
 			endpoint: saved.Endpoint,
 			exit: metaResult{
 				loc:      jsonReportCode(saved.Region, 2),

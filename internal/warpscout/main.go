@@ -544,6 +544,9 @@ func runScan(ctx context.Context, opts options, run protoRun, ips []netip.Addr, 
 			if pings > 0 {
 				r.tunPing, r.loss, r.measured, r.durable = rtt, loss, true, !torn
 			}
+			if opts.checkTelegram && r.durable && ctx.Err() == nil {
+				r.telegram = new(telegramAvailable(ctx, timeout, tn.stack().tnet.DialContext))
+			}
 			// Host ICMP measures the direct path, which a nested run does not take;
 			// from inside the outer tunnel the same echo walks the real one.
 			if outer == nil {

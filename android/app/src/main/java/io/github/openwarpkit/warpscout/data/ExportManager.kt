@@ -91,10 +91,11 @@ class ExportManager @Inject constructor(
     suspend fun renderConfig(item: HistoryEntity, format: String): ConfigDocument {
         val report = item.resultJson?.let(::JSONObject) ?: error("Scan result is unavailable")
         val endpoint = bestEndpoint(report, item.bestEndpoint) ?: error("Working endpoint is unavailable")
-        val account = accountStore.read() ?: error("WARP account is unavailable")
+        val options = JSONObject(item.optionsJson.ifBlank { "{}" })
+        val account = accountStore.forHistory(options.optInt("profileNumber", 1)) ?: error("WARP account is unavailable")
         val payload = JSONObject()
             .put("endpoint", endpoint)
-            .put("options", JSONObject(item.optionsJson))
+            .put("options", options)
             .put("format", format)
         val content = render("render-config", account, payload)
         val extension = if (format == "mihomo") "yaml" else "conf"

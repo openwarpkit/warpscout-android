@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="current_profile">Current profile</string>
+    <string name="switch_profile">Switch profile</string>
+    <string name="rename_profile">Rename</string>
+    <string name="profile_name">Profile name</string>
+    <string name="save_profile">Save</string>
+    <string name="private_key">Private key</string>
+    <string name="duplicate_account">This account has already been added.</string>
+    <string name="check_telegram">Check Telegram availability</string>
+    <string name="check_telegram_description">Each working endpoint is checked against five Telegram data centers. The table shows Yes if all five respond.</string>
+    <string name="telegram_yes">Yes</string>
+    <string name="telegram_no">No</string>
+    <string name="profile_default_name" translatable="false">Account %1$d</string>
+    <string name="telegram" translatable="false">Telegram</string>
     <string name="app_name">WarpScout</string>
     <string name="nav_scan">Scan</string>
     <string name="nav_history">History</string>
@@ -218,9 +231,9 @@
     <string name="loading_config">Rendering configuration</string>
     <string name="config_unavailable">Configuration is unavailable.</string>
     <string name="clear_app_data">Clear application data</string>
-    <string name="clear_app_data_description">Removes the WARP account, scan history, and application settings.</string>
+    <string name="clear_app_data_description">Removes all WARP profiles, scan history, and app settings.</string>
     <string name="clear_data_confirm_title">Clear application data?</string>
-    <string name="clear_data_confirm_message">The account and scan history will be deleted. You will return to account registration.</string>
+    <string name="clear_data_confirm_message">All profiles and scan history will be deleted. The app will return to account registration.</string>
     <string name="clear_data">Clear data</string>
     <string name="cancel">Cancel</string>
     <string name="scan_dock_progress">%1$d / %2$d · %3$d working</string>

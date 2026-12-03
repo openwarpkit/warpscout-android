@@ -23,6 +23,7 @@ internal val tunnelProtocols = listOf(
 internal fun String.isAwgProtocol() = this == "awg" || this == "awg31"
 
 data class ExpertScanOptions(
+    val checkTelegram: Boolean = false,
     val protocol: String = DEFAULT_SCAN_PROTOCOL,
     val innerProtocol: String = "wg",
     val ipv6: Boolean = false,
@@ -50,6 +51,7 @@ data class ExpertScanOptions(
 )
 
 data class ResolvedScanOptions(
+    val checkTelegram: Boolean,
     val protocol: String,
     val innerProtocol: String,
     val ipv6: Boolean,
@@ -79,6 +81,7 @@ data class ResolvedScanOptions(
 )
 
 data class StoredScanOptions(
+    val checkTelegram: Boolean = false,
     val protocol: String = "",
     val innerProtocol: String = "wg",
     val ipv6: Boolean = false,
@@ -129,6 +132,7 @@ fun resolveScanOptions(
     }
     val pings = if (selected.pingTarget.isNotBlank() && presetPings <= 0) 10 else presetPings
     return ResolvedScanOptions(
+        checkTelegram = selected.checkTelegram,
         protocol = selected.protocol,
         innerProtocol = selected.innerProtocol,
         ipv6 = selected.ipv6,
@@ -161,6 +165,7 @@ fun resolveScanOptions(
 fun parseStoredScanOptions(optionsJson: String): StoredScanOptions {
     val options = runCatching { JSONObject(optionsJson) }.getOrDefault(JSONObject())
     return StoredScanOptions(
+        checkTelegram = options.optBoolean("checkTelegram"),
         protocol = options.optString("protocol"),
         innerProtocol = options.optString("innerProtocol", "wg"),
         ipv6 = options.optBoolean("ipv6"),
@@ -216,6 +221,7 @@ fun historyScanProfile(
         sourceHistoryId = historyId,
         preset = ScanPreset.entries.firstOrNull { it.id == presetId } ?: ScanPreset.Standard,
         expert = ExpertScanOptions(
+            checkTelegram = options.checkTelegram,
             protocol = protocol,
             innerProtocol = options.innerProtocol.ifBlank { "wg" },
             ipv6 = options.ipv6,

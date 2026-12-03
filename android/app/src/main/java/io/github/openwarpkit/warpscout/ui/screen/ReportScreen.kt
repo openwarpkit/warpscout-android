@@ -107,12 +107,14 @@ internal data class ReportEndpoint(
     val lossPercent: Double,
     val speedMbps: Double,
     val working: Boolean,
-    val durable: Boolean
+    val durable: Boolean,
+    val telegram: Boolean? = null
 )
 
 internal enum class ReportColumn(val label: Int, val width: Dp) {
     Status(R.string.report_status, 68.dp),
     Endpoint(R.string.report_endpoint, 154.dp),
+    Telegram(R.string.telegram, 80.dp),
     EndpointPing(R.string.endpoint_ping, 78.dp),
     TunnelPing(R.string.tunnel_ping, 78.dp),
     Loss(R.string.loss, 54.dp),
@@ -148,6 +150,7 @@ internal enum class ScanSettingId(val label: Int) {
     PingTarget(R.string.ping_target),
     BestBy(R.string.best_endpoint_by),
     SpeedTest(R.string.speed_test),
+    Telegram(R.string.check_telegram),
     AWGParameters(R.string.awg_parameters),
     AWGI1(R.string.awg_i1),
     AWGAutoI1(R.string.awg_auto_i1),
@@ -301,11 +304,11 @@ private fun ReportContent(
         val direction = sortDirection?.let { runCatching { ReportSortDirection.valueOf(it) }.getOrNull() }
         if (column != null && direction != null) ReportSort(column, direction) else null
     }
-    val visibleColumns = remember(results, hideEmptyColumns) {
-        visibleReportColumns(results, hideEmptyColumns)
+    val options = remember(item.optionsJson) { parseStoredScanOptions(item.optionsJson) }
+    val visibleColumns = remember(results, hideEmptyColumns, options.checkTelegram) {
+        visibleReportColumns(results, hideEmptyColumns, options.checkTelegram)
     }
     val displayedResults = remember(results, sort) { sortReportResults(results, sort) }
-    val options = remember(item.optionsJson) { parseStoredScanOptions(item.optionsJson) }
     val settings = remember(item.preset, item.protocol, options) {
         scanSettings(item.preset, item.protocol, options)
     }
@@ -324,6 +327,8 @@ private fun ReportContent(
     val workingLabel = stringResource(R.string.status_working)
     val tornDownLabel = stringResource(R.string.status_torn_down)
     val failedLabel = stringResource(R.string.status_failed)
+    val yesLabel = stringResource(R.string.telegram_yes)
+    val noLabel = stringResource(R.string.telegram_no)
     val columnLabels = visibleColumns.map { stringResource(it.label) }
     val formattedDate = remember(item.startedAt) {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.startedAt))
@@ -342,7 +347,7 @@ private fun ReportContent(
         imageDate,
         workingLabel,
         tornDownLabel,
-        failedLabel
+        failedLabel, yesLabel, noLabel
     ) {
         ReportImageDocument(
             historyId = item.id,
@@ -361,7 +366,7 @@ private fun ReportContent(
             rows = displayedResults.map { result ->
                 ReportImageRow(
                     values = visibleColumns.map { column ->
-                        reportImageValue(result, column, workingLabel, tornDownLabel, failedLabel)
+                        reportImageValue(result, column, workingLabel, tornDownLabel, failedLabel, yesLabel, noLabel)
                     },
                     style = when {
                         !result.working -> ReportImageRowStyle.Failed
@@ -619,7 +624,7 @@ private fun localizedScanSettingValue(setting: ScanSettingValue): String = when 
     ScanSettingId.BestBy -> stringResource(
         if (setting.value == "speed") R.string.best_by_speed else R.string.best_by_ping
     )
-    ScanSettingId.SpeedTest,
+    ScanSettingId.Telegram, ScanSettingId.SpeedTest,
     ScanSettingId.AWGAutoI1 -> stringResource(
         if (setting.value == "enabled") R.string.setting_enabled else R.string.setting_disabled
     )
@@ -714,6 +719,7 @@ internal fun scanSettings(
             )
         }
         add(ScanSettingValue(ScanSettingId.BestBy, bestBy))
+        if (options.checkTelegram) add(ScanSettingValue(ScanSettingId.Telegram, "enabled"))
         add(
             ScanSettingValue(
                 ScanSettingId.SpeedTest,
@@ -1025,6 +1031,9 @@ private fun ReportTableRow(result: ReportEndpoint, columns: List<ReportColumn>) 
                     }
                 )
                 ReportColumn.Endpoint -> DataCell(result.endpoint, column.width, monospace = true)
+                ReportColumn.Telegram -> DataCell(
+                    telegramLabel(result.telegram, stringResource(R.string.telegram_yes), stringResource(R.string.telegram_no)), column.width
+                )
                 ReportColumn.EndpointPing -> DataCell(
                     formatLatency(result.endpointPingMs),
                     column.width,
@@ -1064,12 +1073,14 @@ private fun List<ReportColumn>.tableWidth(): Dp = fold(0.dp) { total, column -> 
 
 internal fun visibleReportColumns(
     results: List<ReportEndpoint>,
-    hideEmptyColumns: Boolean
+    hideEmptyColumns: Boolean,
+    checkTelegram: Boolean = results.any { it.telegram != null }
 ): List<ReportColumn> {
-    if (!hideEmptyColumns) return ReportColumn.entries
-    return ReportColumn.entries.filter { column ->
+    val columns = ReportColumn.entries.filter { it != ReportColumn.Telegram || checkTelegram }
+    if (!hideEmptyColumns) return columns
+    return columns.filter { column ->
         when (column) {
-            ReportColumn.Status, ReportColumn.Endpoint -> true
+            ReportColumn.Status, ReportColumn.Endpoint, ReportColumn.Telegram -> true
             ReportColumn.EndpointPing -> results.any { it.endpointPingMs > 0 }
             ReportColumn.TunnelPing, ReportColumn.Loss -> results.any { it.tunnelPingMs > 0 }
             ReportColumn.Region -> results.any { it.region.isNotBlank() }
@@ -1165,6 +1176,7 @@ internal fun sortReportResults(
 }
 
 private fun ReportEndpoint.hasData(column: ReportColumn): Boolean = when (column) {
+    ReportColumn.Telegram -> telegram != null
     ReportColumn.Status, ReportColumn.Endpoint -> true
     ReportColumn.EndpointPing -> endpointPingMs > 0
     ReportColumn.TunnelPing, ReportColumn.Loss -> tunnelPingMs > 0
@@ -1175,6 +1187,7 @@ private fun ReportEndpoint.hasData(column: ReportColumn): Boolean = when (column
 }
 
 private fun ReportEndpoint.compareColumn(other: ReportEndpoint, column: ReportColumn): Int = when (column) {
+    ReportColumn.Telegram -> compareValues(telegram, other.telegram)
     ReportColumn.Status -> statusKey().compareTo(other.statusKey(), ignoreCase = true)
     ReportColumn.Endpoint -> endpoint.compareTo(other.endpoint, ignoreCase = true)
     ReportColumn.EndpointPing -> endpointPingMs.compareTo(other.endpointPingMs)
@@ -1228,7 +1241,8 @@ internal fun parseReport(json: String): List<ReportEndpoint> {
                 lossPercent = measurementOrZero(it.optDouble("lossPercent")),
                 speedMbps = measurementOrZero(it.optDouble("speedMbps")),
                 working = it.optBoolean("working"),
-                durable = it.optBoolean("durable")
+                durable = it.optBoolean("durable"),
+                telegram = it.opt("telegram") as? Boolean
             )
         }
     }
@@ -1259,8 +1273,11 @@ private fun reportImageValue(
     column: ReportColumn,
     workingLabel: String,
     tornDownLabel: String,
-    failedLabel: String
+    failedLabel: String,
+    yesLabel: String,
+    noLabel: String
 ): String = when (column) {
+    ReportColumn.Telegram -> telegramLabel(result.telegram, yesLabel, noLabel)
     ReportColumn.Status -> when {
         !result.working -> failedLabel
         result.durable -> workingLabel
@@ -1274,4 +1291,10 @@ private fun reportImageValue(
     ReportColumn.Node -> result.node.ifBlank { "-" }
     ReportColumn.NodeLocation -> withFlag(result.country, result.nodeLocation)
     ReportColumn.Speed -> formatSpeed(result.speedMbps)
+}
+
+private fun telegramLabel(value: Boolean?, yes: String, no: String): String = when (value) {
+    true -> yes
+    false -> no
+    null -> "-"
 }

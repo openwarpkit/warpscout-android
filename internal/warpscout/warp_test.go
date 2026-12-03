@@ -145,8 +145,24 @@ func TestJSONMatchesSchema(t *testing.T) {
 		var keys map[string]any
 		json.Unmarshal(b, &keys)
 		d := schema.Defs[def]
-		if len(keys) != len(d.Required) || len(keys) != len(d.Properties) {
+		if len(keys) != len(d.Required) {
 			t.Errorf("%s: emits %d keys, schema requires %d and defines %d", def, len(keys), len(d.Required), len(d.Properties))
+		}
+		if def == "endpoint" {
+			ep := r.Working[0]
+			ep.Telegram = new(false)
+			withTelegram, _ := json.Marshal(ep)
+			if err := json.Unmarshal(withTelegram, &keys); err != nil || keys["telegram"] != false {
+				t.Fatal("negative Telegram result was not exported")
+			}
+		}
+		if len(keys) != len(d.Properties) {
+			t.Errorf("%s: emitted %d distinct keys, schema defines %d", def, len(keys), len(d.Properties))
+		}
+		for k := range keys {
+			if _, ok := d.Properties[k]; !ok {
+				t.Errorf("%s: schema does not define %q", def, k)
+			}
 		}
 		for _, k := range d.Required {
 			if _, ok := keys[k]; !ok {

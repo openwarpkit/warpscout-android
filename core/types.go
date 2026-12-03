@@ -42,6 +42,7 @@ type RegisterOptions struct {
 }
 
 type ScanOptions struct {
+	CheckTelegram       bool     `json:"checkTelegram,omitempty"`
 	Protocol            Protocol `json:"protocol"`
 	InnerProtocol       Protocol `json:"innerProtocol,omitempty"`
 	IPv6                bool     `json:"ipv6"`
@@ -74,6 +75,7 @@ type ScanOptions struct {
 }
 
 type EndpointResult struct {
+	Telegram       *bool   `json:"telegram,omitempty"`
 	Endpoint       string  `json:"endpoint"`
 	ExitIP         string  `json:"exitIp,omitempty"`
 	Region         string  `json:"region,omitempty"`

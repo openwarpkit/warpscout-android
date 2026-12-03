@@ -86,6 +86,7 @@ fun ScanScreen(viewModel: AppViewModel) {
     var mtu by rememberSaveable { mutableStateOf("0") }
     var dns by rememberSaveable { mutableStateOf("") }
     var speedTest by rememberSaveable { mutableStateOf(false) }
+    var checkTelegram by rememberSaveable { mutableStateOf(false) }
     var bestBy by rememberSaveable { mutableStateOf("ping") }
     var sweepPorts by rememberSaveable { mutableStateOf("") }
     var pingTarget by rememberSaveable { mutableStateOf("") }
@@ -135,6 +136,7 @@ fun ScanScreen(viewModel: AppViewModel) {
         mtu = selected.mtu.toString()
         dns = selected.dns.joinToString(", ")
         speedTest = selected.speedTest
+        checkTelegram = selected.checkTelegram
         bestBy = selected.bestBy
         sweepPorts = selected.sweepPorts
         pingTarget = selected.pingTarget
@@ -168,6 +170,7 @@ fun ScanScreen(viewModel: AppViewModel) {
                 mtu = mtu.intOr(0),
                 dns = dns.stringList(),
                 speedTest = speedTest,
+                checkTelegram = checkTelegram,
                 bestBy = bestBy,
                 sweepPorts = sweepPorts,
                 pingTarget = pingTarget.trim(),
@@ -197,6 +200,7 @@ fun ScanScreen(viewModel: AppViewModel) {
             .put("mtu", resolved.mtu)
             .put("dns", JSONArray(resolved.dns))
             .put("speedTest", resolved.speedTest)
+            .put("checkTelegram", resolved.checkTelegram)
             .put("bestBy", resolved.bestBy)
             .put("sweepPorts", resolved.sweepPorts)
             .put("pingTarget", resolved.pingTarget)
@@ -460,6 +464,12 @@ fun ScanScreen(viewModel: AppViewModel) {
                             }
                         }
                     }
+                    ToggleRow(R.string.check_telegram, checkTelegram) { checkTelegram = it }
+                    Text(
+                        stringResource(R.string.check_telegram_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     ToggleRow(R.string.warp_in_warp, nested) { nested = it }
                     if (nested) {
                         OutlinedTextField(value = through, onValueChange = { through = it }, label = { Text(stringResource(R.string.through_endpoint)) }, modifier = Modifier.fillMaxWidth())

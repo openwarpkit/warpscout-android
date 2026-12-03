@@ -70,7 +70,8 @@ class ReportScreenTest {
             ),
             visibleReportColumns(listOf(result), hideEmptyColumns = true)
         )
-        assertEquals(ReportColumn.entries, visibleReportColumns(listOf(result), hideEmptyColumns = false))
+        assertEquals(ReportColumn.entries - ReportColumn.Telegram, visibleReportColumns(listOf(result), hideEmptyColumns = false))
+        assertEquals(ReportColumn.entries, visibleReportColumns(listOf(result.copy(telegram = false)), hideEmptyColumns = false))
     }
 
     @Test
