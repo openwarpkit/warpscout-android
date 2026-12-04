@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -43,28 +45,37 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewColumn
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,12 +88,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,7 +104,6 @@ import io.github.openwarpkit.warpscout.core.StoredScanOptions
 import io.github.openwarpkit.warpscout.core.isAwgProtocol
 import io.github.openwarpkit.warpscout.core.parseStoredScanOptions
 import io.github.openwarpkit.warpscout.core.tunnelProtocols
-import io.github.openwarpkit.warpscout.data.HistoryEntity
 import io.github.openwarpkit.warpscout.data.ReportImageColumn
 import io.github.openwarpkit.warpscout.data.ReportImageDocument
 import io.github.openwarpkit.warpscout.data.ReportImageRow
@@ -100,8 +111,8 @@ import io.github.openwarpkit.warpscout.data.ReportImageRowStyle
 import io.github.openwarpkit.warpscout.data.TextDocument
 import io.github.openwarpkit.warpscout.data.configFileName
 import io.github.openwarpkit.warpscout.ui.AppViewModel
+import io.github.openwarpkit.warpscout.ui.components.ExpressiveSwitch
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
-import io.github.openwarpkit.warpscout.ui.components.connectedShape
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -191,7 +202,8 @@ fun ReportScreen(
     historyId: Long,
     onBack: () -> Unit,
     onUseForScan: () -> Unit,
-    onViewConfig: (String, String) -> Unit
+    onViewConfig: (String, String) -> Unit,
+    onDetailChanged: (Boolean) -> Unit = {}
 ) {
     val snapshot by viewModel.historySnapshot.collectAsStateWithLifecycle()
     val item = snapshot.items.firstOrNull { it.id == historyId }
@@ -204,6 +216,7 @@ fun ReportScreen(
     val snackbar = remember { SnackbarHostState() }
     var page by rememberSaveable(historyId) { mutableStateOf(ReportPage.Overview) }
     var returnPage by rememberSaveable(historyId) { mutableStateOf(ReportPage.Overview) }
+    var menuOrigin by rememberSaveable(historyId) { mutableStateOf(ReportPage.Overview) }
     var detailIndex by rememberSaveable(historyId) { mutableIntStateOf(0) }
     var nodeKey by rememberSaveable(historyId) { mutableStateOf("") }
     var byNode by rememberSaveable(historyId) { mutableStateOf(false) }
@@ -325,183 +338,245 @@ fun ReportScreen(
         when (page) {
             ReportPage.Overview -> onBack()
             ReportPage.Endpoint -> page = returnPage
+            ReportPage.Settings, ReportPage.Text -> page = menuOrigin
             else -> page = ReportPage.Overview
         }
     }
     BackHandler(enabled = page != ReportPage.Overview, onBack = back)
+    val detailChanged by rememberUpdatedState(onDetailChanged)
+    val emptyOverview = snapshot.loaded && item != null && results.isEmpty()
+    LaunchedEffect(page, emptyOverview) { detailChanged(page != ReportPage.Overview || emptyOverview) }
+    DisposableEffect(Unit) { onDispose { detailChanged(false) } }
     val imageName = "warpscout-report-$historyId.png"
     val activeAddress = if (page == ReportPage.Endpoint) detail?.endpoint else selected?.endpoint
-    RedesignScaffold(title, onBack = back, actions = {
-        if (item?.resultJson != null && page == ReportPage.Text) {
-            IconButton(onClick = { viewModel.openReport(item) }, enabled = enabled) {
-                Icon(Icons.Outlined.OpenInNew, stringResource(R.string.open_txt))
-            }
-        } else if (item?.resultJson != null && page == ReportPage.Overview) {
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, title) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    ReportMenuItem(R.string.show_report_table) { menu = false; page = ReportPage.Table }
-                    ReportMenuItem(R.string.scan_settings) { menu = false; page = ReportPage.Settings }
-                    ReportMenuItem(R.string.plain_report, enabled) { menu = false; page = ReportPage.Text }
-                    ReportMenuItem(R.string.share_txt, enabled) { menu = false; viewModel.shareReport(item) }
-                    ReportMenuItem(R.string.export_report_json, enabled) { menu = false; jsonPicker.launch("warpscout-report-$historyId.json") }
-                    ReportMenuItem(R.string.save_report_image, enabled) { menu = false; imagePicker.launch(imageName) }
-                    ReportMenuItem(R.string.share_report_image, enabled) { menu = false; viewModel.shareReportImage(imageDocument()) }
-                }
+    val settings = remember(item?.preset, item?.protocol, options, page) {
+        if (item != null && page == ReportPage.Settings) scanSettings(item.preset, item.protocol, options) else emptyList()
+    }
+    val display = settings.map { DisplayScanSetting(stringResource(it.id.label), localizedScanSettingValue(it)) }
+    val copied = stringResource(R.string.scan_settings_copied)
+    val plain by produceState<Result<TextDocument>?>(null, item, enabled, page == ReportPage.Text) {
+        value = null
+        if (item != null && enabled && page == ReportPage.Text) {
+            value = try {
+                Result.success(viewModel.renderPlainReport(item))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
             }
         }
-    }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when {
-                !snapshot.loaded -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                item?.resultJson == null || (results.isEmpty() && page == ReportPage.Overview) -> {
-                    Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Outlined.Search, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(16.dp))
-                        Text(stringResource(R.string.no_results), textAlign = TextAlign.Center)
-                        if (item != null) {
-                            TextButton(onClick = { viewModel.applyHistoryScan(item); onUseForScan() }, enabled = enabled) {
-                                Text(stringResource(R.string.use_scan_settings))
+    }
+    val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    pages.SaveableStateProvider(page.name) {
+        RedesignScaffold(title, onBack = back, actions = {
+            if (item?.resultJson != null && page == ReportPage.Text) {
+                IconButton(onClick = { viewModel.openReport(item) }, enabled = enabled) {
+                    Icon(Icons.Outlined.OpenInNew, stringResource(R.string.open_txt))
+                }
+            } else if (item?.resultJson != null && (page == ReportPage.Overview || page == ReportPage.Table)) {
+                FilledTonalIconButton(onClick = { menu = true }, modifier = Modifier.padding(end = 8.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentColor = MaterialTheme.colorScheme.onSurface)) {
+                    Icon(Icons.Outlined.MoreHoriz, title, Modifier.size(22.dp))
+                }
+            }
+        }, bottomBar = {
+            if (item != null) {
+                when {
+                    emptyOverview && page == ReportPage.Overview -> ReportActionBar(primary = R.string.scan_settings,
+                        primaryIcon = Icons.Outlined.Tune, primaryClick = { viewModel.applyHistoryScan(item); onUseForScan() }, enabled = enabled)
+                    page == ReportPage.Table -> ReportFileActions(
+                        onShare = { viewModel.shareReportImage(imageDocument()) }, onDownload = { imagePicker.launch(imageName) },
+                        enabled = enabled, downloadLabel = R.string.save_report_image, shareLabel = R.string.share_report_image)
+                    page == ReportPage.Settings -> ReportActionBar(
+                        R.string.copy_scan_settings, Icons.Outlined.ContentCopy, {
+                            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title, scanSettingsCopyText(title, display)))
+                            scope.launch { snackbar.showSnackbar(copied) }
+                        }, R.string.use_scan_settings, Icons.Outlined.Check, { viewModel.applyHistoryScan(item); onUseForScan() }, enabled)
+                    page == ReportPage.Text -> ReportFileActions(onShare = { viewModel.shareReport(item) },
+                        onDownload = { textPicker.launch("warpscout-report-$historyId.txt") }, enabled = enabled && plain?.isSuccess == true)
+                }
+            }
+        }) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                when {
+                    !snapshot.loaded -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    item?.resultJson == null || (results.isEmpty() && page == ReportPage.Overview) -> {
+                        Column(Modifier.fillMaxSize()) {
+                            Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center) {
+                                Icon(io.github.openwarpkit.warpscout.ui.components.ScanGlyph, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(20.dp))
+                                Text(stringResource(R.string.no_results), textAlign = TextAlign.Center)
                             }
                         }
                     }
-                }
-                page == ReportPage.Table -> Column(Modifier.fillMaxSize()) {
-                    DetailedReportTable(
-                        sorted, columns, sortColumn, direction, hideEmpty, { hideEmpty = !hideEmpty },
-                        { column ->
-                            val next = nextReportSort(sortColumn?.let { ReportSort(it, direction) }, column)
-                            sortColumn = next.column; direction = next.direction
-                        },
-                        { endpoint -> showEndpoint(results.indexOf(endpoint)) },
-                        Modifier.weight(1f)
-                    )
-                    ReportFileActions(
-                        onShare = { viewModel.shareReportImage(imageDocument()) },
-                        onDownload = { imagePicker.launch(imageName) },
-                        enabled = enabled, downloadLabel = R.string.save_report_image, shareLabel = R.string.share_report_image
-                    )
-                }
-                page == ReportPage.Settings -> {
-                    val settings = remember(item.preset, item.protocol, options) { scanSettings(item.preset, item.protocol, options) }
-                    val display = settings.map { DisplayScanSetting(stringResource(it.id.label), localizedScanSettingValue(it)) }
-                    val copied = stringResource(R.string.scan_settings_copied)
-                    Column(Modifier.fillMaxSize()) {
-                        LazyColumn(
-                            Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            itemsIndexed(display) { index, row ->
-                                Surface(shape = connectedShape(index == 0, index == display.lastIndex), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                                    Column(Modifier.fillMaxWidth().padding(16.dp)) { ScanSettingRow(row) }
+                    page == ReportPage.Table -> Column(Modifier.fillMaxSize()) {
+                        DetailedReportTable(
+                            sorted, columns, sortColumn, direction,
+                            { column ->
+                                val next = nextReportSort(sortColumn?.let { ReportSort(it, direction) }, column)
+                                sortColumn = next.column; direction = next.direction
+                            },
+                            { endpoint -> showEndpoint(results.indexOf(endpoint)) },
+                            Modifier.weight(1f)
+                        )
+                    }
+                    page == ReportPage.Settings -> {
+                        Column(Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                item { GroupTitle(stringResource(R.string.scan_general)) }
+                                itemsIndexed(display) { index, row ->
+                                    GroupItem(row.label, scanSettingIcon(settings[index].id), row.value, first = index == 0,
+                                        last = index == display.lastIndex)
                                 }
                             }
                         }
-                        ReportActionBar(
-                            R.string.copy_scan_settings, Icons.Outlined.ContentCopy, {
-                                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title, scanSettingsCopyText(title, display)))
-                                scope.launch { snackbar.showSnackbar(copied) }
-                            }, R.string.use_scan_settings, Icons.Outlined.Check, { viewModel.applyHistoryScan(item); onUseForScan() }, enabled
-                        )
                     }
-                }
-                page == ReportPage.Text -> PlainReport(item, viewModel, enabled, { textPicker.launch("warpscout-report-$historyId.txt") })
-                page == ReportPage.Endpoint && detail != null -> Column(Modifier.fillMaxSize()) {
-                    EndpointDetails(detail, columns, Modifier.weight(1f))
-                    if (detail.working && detail.durable) {
-                        ReportActionBar(R.string.configuration_format, Icons.Outlined.ExpandMore, { formatMenu = true },
-                            R.string.download_configuration, Icons.Outlined.Download, { download(detail.endpoint) }, enabled)
-                    }
-                }
-                page == ReportPage.Node -> {
-                    val indices = groups[nodeKey].orEmpty()
-                    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        item { Text(nodeKey.ifBlank { "-" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 16.dp)) }
-                        itemsIndexed(indices) { row, index ->
-                            ResultRow(results[index], options.bestBy, row == 0, row == indices.lastIndex) { showEndpoint(index) }
+                    page == ReportPage.Text -> PlainReport(plain, enabled)
+                    page == ReportPage.Endpoint && detail != null -> EndpointDetails(detail, columns, format, enabled,
+                        download = { download(detail.endpoint) }, choose = { formatMenu = true })
+                    page == ReportPage.Node -> {
+                        val indices = groups[nodeKey].orEmpty()
+                        LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            item { Text(nodeKey.ifBlank { "-" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 16.dp)) }
+                            items(indices) { index ->
+                                ResultRow(results[index], options.bestBy) { showEndpoint(index) }
+                            }
                         }
                     }
-                }
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    item {
-                        Text(
-                            listOf(date, protocolSummaryLabel(item.protocol), localizedPreset(item.preset)).filter(String::isNotBlank).joinToString(" · "),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(20.dp))
-                        if (best.isNotEmpty()) {
-                            HorizontalPager(state = pager, key = { index -> "${best[index].node}/${best[index].endpoint}" }, modifier = Modifier.fillMaxWidth()) { index ->
-                                val endpoint = best[index]
-                                BestAddressCard(endpoint, index, best.size,
-                                    previous = { scope.launch { pager.animateScrollToPage(index - 1) } },
-                                    next = { scope.launch { pager.animateScrollToPage(index + 1) } },
-                                    onClick = { showEndpoint(results.indexOf(endpoint)) })
+                    else -> LazyColumn(
+                        Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        item {
+                            Text(
+                                listOf(date, protocolSummaryLabel(item.protocol), localizedPreset(item.preset)).filter(String::isNotBlank).joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            if (best.isNotEmpty()) {
+                                HorizontalPager(state = pager, key = { index -> "${best[index].node}/${best[index].endpoint}" }, modifier = Modifier.fillMaxWidth()) { index ->
+                                    val endpoint = best[index]
+                                    BestAddressCard(endpoint, index, best.size,
+                                        previous = { scope.launch { pager.animateScrollToPage((index - 1 + best.size) % best.size) } },
+                                        next = { scope.launch { pager.animateScrollToPage((index + 1) % best.size) } },
+                                        onClick = { showEndpoint(results.indexOf(endpoint)) })
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                ConfigSplitButton(format, enabled, { selected?.let { download(it.endpoint) } }, { formatMenu = true })
+                            } else {
+                                OutlinedButton(
+                                    onClick = { viewModel.applyHistoryScan(item); onUseForScan() },
+                                    enabled = enabled, modifier = Modifier.fillMaxWidth()
+                                ) { Text(stringResource(R.string.use_scan_settings)) }
                             }
-                            Spacer(Modifier.height(12.dp))
-                            ConfigSplitButton(format, enabled, { selected?.let { download(it.endpoint) } }, { formatMenu = true })
+                            Spacer(Modifier.height(18.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                GroupTitle(stringResource(R.string.report_section))
+                                Text(stringResource(R.string.report_summary, working, tested), style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            ScanSegments(listOf(stringResource(R.string.by_endpoint), stringResource(R.string.by_node)), if (byNode) 1 else 0) { byNode = it == 1 }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        if (byNode) {
+                            items(nodeSummaries, key = { it.first }) { (node, bestMember) ->
+                                ResultRow(
+                                    bestMember, options.bestBy,
+                                    titleOverride = listOf(node.ifBlank { "-" }, bestMember.nodeLocation).filter(String::isNotBlank).joinToString(" · ")
+                                ) {
+                                    val single = groups[node]?.singleOrNull()
+                                    if (single != null) {
+                                        showEndpoint(single)
+                                    } else {
+                                        nodeKey = node
+                                        page = ReportPage.Node
+                                    }
+                                }
+                            }
                         } else {
-                            OutlinedButton(
-                                onClick = { viewModel.applyHistoryScan(item); onUseForScan() },
-                                enabled = enabled, modifier = Modifier.fillMaxWidth()
-                            ) { Text(stringResource(R.string.use_scan_settings)) }
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        Text(stringResource(R.string.report_summary, working, tested), style = MaterialTheme.typography.labelLarge)
-                        AddressGrouping(byNode) { byNode = it }
-                    }
-                    if (byNode) {
-                        itemsIndexed(nodeSummaries, key = { _, row -> row.first }) { index, (node, bestMember) ->
-                            ResultRow(
-                                bestMember, options.bestBy, index == 0, index == nodeSummaries.lastIndex,
-                                titleOverride = listOf(node.ifBlank { "-" }, bestMember.nodeLocation).filter(String::isNotBlank).joinToString(" · ")
-                            ) {
-                                nodeKey = node
-                                page = ReportPage.Node
+                            itemsIndexed(results) { index, endpoint ->
+                                ResultRow(endpoint, options.bestBy) { showEndpoint(index) }
                             }
-                        }
-                    } else {
-                        itemsIndexed(results) { index, endpoint ->
-                            ResultRow(endpoint, options.bestBy, index == 0, index == results.lastIndex) { showEndpoint(index) }
                         }
                     }
                 }
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    if (menu && item != null) {
+        ReportMenuDialog(page == ReportPage.Table, enabled, hideEmpty, { hideEmpty = !hideEmpty }, { menu = false }) { label ->
+            menu = false
+            menuOrigin = page
+            when (label) {
+                R.string.show_report_table -> page = ReportPage.Table
+                R.string.hide_report_table -> page = ReportPage.Overview
+                R.string.scan_settings -> page = ReportPage.Settings
+                R.string.plain_report -> page = ReportPage.Text
+                R.string.share_txt -> viewModel.shareReport(item)
+                R.string.export_report_json -> jsonPicker.launch("warpscout-report-$historyId.json")
+                R.string.save_report_image -> imagePicker.launch(imageName)
+                R.string.share_report_image -> viewModel.shareReportImage(imageDocument())
+            }
         }
     }
     if (formatMenu && activeAddress != null) {
-        AlertDialog(
-            onDismissRequest = { formatMenu = false },
-            title = { Text(stringResource(R.string.configuration_format)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    formats.forEachIndexed { index, option ->
-                        Surface(
-                            onClick = { chosenFormat = option; formatMenu = false; onViewConfig(option, activeAddress) },
-                            enabled = enabled, modifier = Modifier.fillMaxWidth(),
-                            shape = connectedShape(index == 0, index == formats.lastIndex),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest
-                        ) {
-                            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Description, null)
-                                Text(stringResource(configTitleResource(option)), Modifier.weight(1f))
-                                Icon(Icons.Outlined.ChevronRight, null)
-                            }
-                        }
-                    }
+        OptionDialog(stringResource(R.string.configuration_format), { formatMenu = false }) {
+            formats.forEach { option ->
+                ReportDialogRow(configTitleResource(option),
+                    if (option == "mihomo") Icons.Outlined.Layers else Icons.Outlined.Description, enabled) {
+                    chosenFormat = option
+                    formatMenu = false
+                    onViewConfig(option, activeAddress)
                 }
-            },
-            confirmButton = { TextButton(onClick = { formatMenu = false }) { Text(stringResource(R.string.cancel)) } }
-        )
+            }
+        }
     }
 }
 
 @Composable
-private fun ReportMenuItem(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(stringResource(label)) }, enabled = enabled, onClick = onClick)
+internal fun ReportMenuDialog(
+    tableOpen: Boolean, enabled: Boolean, hideEmpty: Boolean, toggleEmpty: () -> Unit, close: () -> Unit, select: (Int) -> Unit
+) {
+    val choices = listOf(
+        (if (tableOpen) R.string.hide_report_table else R.string.show_report_table) to Icons.Outlined.GridView,
+        R.string.scan_settings to Icons.Outlined.Tune,
+        R.string.plain_report to Icons.Outlined.Description,
+        R.string.share_txt to Icons.Outlined.Share,
+        R.string.export_report_json to Icons.Outlined.Download,
+        R.string.save_report_image to Icons.Outlined.Save,
+        R.string.share_report_image to Icons.Outlined.Share
+    )
+    OptionDialog(stringResource(R.string.report_section), close) {
+        choices.forEachIndexed { index, (id, icon) ->
+            ReportDialogRow(id, icon, enabled || index < 2) { select(id) }
+        }
+        if (tableOpen) {
+            Row(Modifier.fillMaxWidth().toggleable(hideEmpty, role = androidx.compose.ui.semantics.Role.Switch) { toggleEmpty() }
+                .heightIn(min = 51.dp).padding(horizontal = 24.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.ViewColumn, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.hide_empty_columns), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                ExpressiveSwitch(hideEmpty, onCheckedChange = null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportDialogRow(label: Int, icon: ImageVector, enabled: Boolean, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = click).heightIn(min = 51.dp)
+        .padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .38f))
+        Text(stringResource(label), style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f))
+    }
 }
 
 @Composable
@@ -513,25 +588,16 @@ internal fun localizedPreset(preset: String): String = when (preset.lowercase(Lo
 }
 
 
-@Composable
-private fun ScanSettingRow(setting: DisplayScanSetting) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Text(
-            setting.label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            setting.value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = FontFamily.Monospace
-        )
-    }
+private fun scanSettingIcon(id: ScanSettingId): ImageVector = when (id) {
+    ScanSettingId.ScanType -> Icons.Outlined.Layers
+    ScanSettingId.Protocol, ScanSettingId.InnerProtocol -> Icons.Outlined.Shield
+    ScanSettingId.IpFamily, ScanSettingId.DNS, ScanSettingId.Target -> Icons.Outlined.Language
+    ScanSettingId.Port, ScanSettingId.PortScanMode -> Icons.Outlined.Router
+    ScanSettingId.AWGAutoI1, ScanSettingId.AWGI1, ScanSettingId.AWGParameters -> Icons.Outlined.Key
+    ScanSettingId.Telegram -> Icons.Outlined.Chat
+    ScanSettingId.Timeout -> Icons.Outlined.Schedule
+    ScanSettingId.SpeedTest -> Icons.Outlined.Speed
+    else -> Icons.Outlined.Tune
 }
 
 @Composable
@@ -747,12 +813,12 @@ private fun BestAddressCard(
     endpoint: ReportEndpoint, index: Int, count: Int, previous: () -> Unit, next: () -> Unit, onClick: () -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        onClick = onClick, modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(27.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
     ) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 200.dp).padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val flag = countryFlag(endpoint.country)
                 if (flag.isNotEmpty()) {
@@ -763,16 +829,20 @@ private fun BestAddressCard(
                 }
                 Text(stringResource(R.string.best_endpoint), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 if (count > 1) {
-                    IconButton(onClick = previous, enabled = index > 0) {
-                        Icon(Icons.Outlined.ChevronLeft, stringResource(R.string.previous_best_endpoint))
-                    }
-                    Text("${index + 1}/$count", style = MaterialTheme.typography.labelMedium)
-                    IconButton(onClick = next, enabled = index + 1 < count) {
-                        Icon(Icons.Outlined.ChevronRight, stringResource(R.string.next_best_endpoint))
+                    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = previous, modifier = Modifier.size(40.dp, 44.dp)) {
+                                Icon(Icons.Outlined.ChevronLeft, stringResource(R.string.previous_best_endpoint), Modifier.size(18.dp))
+                            }
+                            Text("${index + 1}/$count", style = MaterialTheme.typography.labelMedium)
+                            IconButton(onClick = next, modifier = Modifier.size(40.dp, 44.dp)) {
+                                Icon(Icons.Outlined.ChevronRight, stringResource(R.string.next_best_endpoint), Modifier.size(18.dp))
+                            }
+                        }
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+            Column(Modifier.fillMaxWidth()) {
                 Text(endpoint.endpoint, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleLarge)
                 Text(listOf(endpoint.node, endpoint.nodeLocation).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
             }
@@ -786,41 +856,41 @@ private fun BestAddressCard(
 }
 
 @Composable
-private fun ConfigSplitButton(format: String, enabled: Boolean, download: () -> Unit, choose: () -> Unit) {
+internal fun ConfigSplitButton(format: String, enabled: Boolean, download: () -> Unit, choose: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Button(
-                onClick = download, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                shape = RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 4.dp, bottomEnd = 4.dp)
-            ) {
-                Icon(Icons.Outlined.Download, null)
-                Text(stringResource(R.string.download_configuration), Modifier.padding(start = 8.dp))
+        Surface(shape = RoundedCornerShape(24.dp),
+            color = if (enabled) colors.primary else colors.onSurface.copy(alpha = .12f),
+            contentColor = if (enabled) colors.onPrimary else colors.onSurface.copy(alpha = .38f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = download)
+                    .heightIn(min = 54.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Icon(Icons.Outlined.Download, null, Modifier.size(22.dp))
+                    Text(stringResource(R.string.download_configuration), Modifier.padding(start = 9.dp),
+                        style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+                }
+                VerticalDivider(Modifier.height(28.dp), color = colors.onPrimary.copy(alpha = .6f))
+                Box(Modifier.width(60.dp).heightIn(min = 54.dp).clickable(enabled = enabled,
+                    role = androidx.compose.ui.semantics.Role.Button, onClick = choose), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.ExpandMore, stringResource(R.string.configuration_format), Modifier.size(20.dp))
+                }
             }
-            Button(
-                onClick = choose, enabled = enabled, modifier = Modifier.heightIn(min = 52.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 26.dp, bottomEnd = 26.dp)
-            ) { Icon(Icons.Outlined.ExpandMore, stringResource(R.string.configuration_format)) }
         }
-        Text(stringResource(configTitleResource(format)), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun AddressGrouping(byNode: Boolean, onSelect: (Boolean) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-        listOf(R.string.by_endpoint, R.string.by_node).forEachIndexed { index, id ->
-            SegmentedButton(
-                selected = byNode == (index == 1), onClick = { onSelect(index == 1) },
-                shape = SegmentedButtonDefaults.itemShape(index, 2)
-            ) { Text(stringResource(id)) }
+        val name = when (format) {
+            "amneziawg" -> "AmneziaWG"
+            "wireguard" -> "WireGuard"
+            "usque" -> "usque"
+            else -> "Mihomo"
         }
+        val extension = configFileName(0, format).substringAfterLast('.')
+        Text("$name · .$extension", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun ResultRow(
-    endpoint: ReportEndpoint, bestBy: String, first: Boolean, last: Boolean,
+    endpoint: ReportEndpoint, bestBy: String,
     titleOverride: String? = null, onClick: () -> Unit
 ) {
     val color = when {
@@ -829,7 +899,7 @@ private fun ResultRow(
         else -> MaterialTheme.colorScheme.primary
     }
     Surface(
-        onClick = onClick, shape = connectedShape(first, last), color = MaterialTheme.colorScheme.surfaceContainerLow,
+        onClick = onClick, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -853,7 +923,7 @@ private fun ResultRow(
 }
 
 @Composable
-private fun EndpointDetails(endpoint: ReportEndpoint, columns: List<ReportColumn>, modifier: Modifier) {
+private fun EndpointDetails(endpoint: ReportEndpoint, columns: List<ReportColumn>, format: String, enabled: Boolean, download: () -> Unit, choose: () -> Unit) {
     val context = LocalContext.current
     val copy = stringResource(R.string.report_endpoint)
     val working = stringResource(R.string.status_working)
@@ -861,22 +931,38 @@ private fun EndpointDetails(endpoint: ReportEndpoint, columns: List<ReportColumn
     val failed = stringResource(R.string.status_failed)
     val yes = stringResource(R.string.telegram_yes)
     val no = stringResource(R.string.telegram_no)
-    val metrics = columns.filter { it != ReportColumn.Endpoint }
-    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val metrics = listOf(ReportColumn.EndpointPing, ReportColumn.TunnelPing, ReportColumn.Loss, ReportColumn.Speed,
+        ReportColumn.Telegram, ReportColumn.Region, ReportColumn.Node, ReportColumn.NodeLocation, ReportColumn.Status).filter(columns::contains)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         item {
+            GroupTitle(stringResource(R.string.scan_general))
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SelectionContainer(Modifier.weight(1f)) { Text(endpoint.endpoint, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace) }
-                    IconButton(onClick = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(copy, endpoint.endpoint)) }) {
-                        Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy))
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SelectionContainer(Modifier.weight(1f)) { Text(endpoint.endpoint, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace) }
+                        IconButton(onClick = { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(copy, endpoint.endpoint)) }) {
+                            Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), Modifier.size(20.dp))
+                        }
+                    }
+                    val node = listOf(endpoint.node, endpoint.nodeLocation).filter(String::isNotBlank).joinToString(" · ")
+                    if (node.isNotEmpty()) {
+                        Text(withFlag(endpoint.country, node), style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Text(if (!endpoint.working) failed else if (endpoint.durable) working else torn,
+                            color = if (!endpoint.working) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            if (endpoint.working && endpoint.durable) {
+                Spacer(Modifier.height(12.dp))
+                ConfigSplitButton(format, enabled, download, choose)
+            }
+            Spacer(Modifier.height(16.dp))
         }
-        itemsIndexed(metrics) { i, col ->
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = connectedShape(i == 0, i == metrics.lastIndex)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(metrics) { col ->
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(col.label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(reportImageValue(endpoint, col, working, torn, failed, yes, no), Modifier.weight(1f), textAlign = TextAlign.End)
                 }
@@ -886,53 +972,88 @@ private fun EndpointDetails(endpoint: ReportEndpoint, columns: List<ReportColumn
 }
 
 @Composable
-private fun DetailedReportTable(
+internal fun DetailedReportTable(
     rows: List<ReportEndpoint>, columns: List<ReportColumn>, sortColumn: ReportColumn?, direction: ReportSortDirection,
-    hideEmpty: Boolean, onToggleEmpty: () -> Unit, onSort: (ReportColumn) -> Unit, onRow: (ReportEndpoint) -> Unit,
+    onSort: (ReportColumn) -> Unit, onRow: (ReportEndpoint) -> Unit,
     modifier: Modifier
 ) {
-    val metrics = columns.filter { it != ReportColumn.Endpoint }.chunked(2)
-    var selected by rememberSaveable { mutableIntStateOf(0) }
-    val page = selected.coerceIn(0, metrics.lastIndex.coerceAtLeast(0))
-    val visible = listOf(ReportColumn.Endpoint) + metrics.getOrElse(page) { emptyList() }
+    val panels = remember(columns) {
+        listOf(
+            listOf(ReportColumn.EndpointPing, ReportColumn.TunnelPing),
+            listOf(ReportColumn.Loss, ReportColumn.Speed),
+            listOf(ReportColumn.Node, ReportColumn.Region),
+            listOf(ReportColumn.NodeLocation, ReportColumn.Telegram),
+            listOf(ReportColumn.Status, ReportColumn.Node)
+        ).map { group -> group.filter(columns::contains) }.filter { it.isNotEmpty() }
+    }
+    val pager = rememberPagerState(pageCount = { panels.size })
+    val scope = rememberCoroutineScope()
     val working = stringResource(R.string.status_working)
     val torn = stringResource(R.string.status_torn_down)
     val failed = stringResource(R.string.status_failed)
     val yes = stringResource(R.string.telegram_yes)
     val no = stringResource(R.string.telegram_no)
-    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                FilterChip(selected = hideEmpty, onClick = onToggleEmpty, label = { Text(stringResource(R.string.hide_empty_columns)) })
-                Spacer(Modifier.weight(1f))
-                if (metrics.size > 1) {
-                    IconButton(enabled = page > 0, onClick = { selected = page - 1 }) { Icon(Icons.Outlined.ChevronLeft, stringResource(metrics[(page - 1).coerceAtLeast(0)][0].label)) }
-                    Text("${page + 1}/${metrics.size}", style = MaterialTheme.typography.labelSmall)
-                    IconButton(enabled = page < metrics.lastIndex, onClick = { selected = page + 1 }) { Icon(Icons.Outlined.ChevronRight, stringResource(metrics[(page + 1).coerceAtMost(metrics.lastIndex)][0].label)) }
-                }
-            }
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = connectedShape(true, rows.isEmpty())) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
-                    visible.forEach { col ->
-                        Column(Modifier.weight(if (col == ReportColumn.Endpoint) 1.65f else 1f).heightIn(min = 48.dp).clickable { onSort(col) }.padding(8.dp)) {
-                            Text(stringResource(col.label), style = MaterialTheme.typography.labelMedium)
-                            if (sortColumn == col) Icon(
-                                if (direction == ReportSortDirection.Ascending) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward,
-                                stringResource(if (direction == ReportSortDirection.Ascending) R.string.sorted_ascending else R.string.sorted_descending), Modifier.size(14.dp)
-                            )
-                        }
+    val colors = MaterialTheme.colorScheme
+    if (panels.isEmpty()) return
+    val currentPage = pager.currentPage.coerceIn(panels.indices)
+    Column(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+            GroupTitle(stringResource(R.string.report_section))
+            Surface(color = colors.primaryContainer, shape = RoundedCornerShape(22.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    val previous = (currentPage - 1 + panels.size) % panels.size
+                    val next = (currentPage + 1) % panels.size
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(previous) } }, enabled = panels.size > 1,
+                        modifier = Modifier.testTag("report.table.previous")) {
+                        Icon(Icons.Outlined.ChevronLeft, stringResource(panels[previous].first().label), tint = colors.primary)
+                    }
+                    Text("${currentPage + 1} / ${panels.size}", style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(next) } }, enabled = panels.size > 1,
+                        modifier = Modifier.testTag("report.table.next")) {
+                        Icon(Icons.Outlined.ChevronRight, stringResource(panels[next].first().label), tint = colors.primary)
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
+
         }
-        itemsIndexed(rows) { i, endpoint ->
-            Surface(onClick = { onRow(endpoint) }, color = MaterialTheme.colorScheme.surfaceContainerLow, shape = connectedShape(false, i == rows.lastIndex)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                    visible.forEach { col ->
-                        Text(reportImageValue(endpoint, col, working, torn, failed, yes, no),
-                            Modifier.weight(if (col == ReportColumn.Endpoint) 1.65f else 1f).padding(8.dp),
-                            fontFamily = if (col == ReportColumn.Endpoint) FontFamily.Monospace else FontFamily.Default,
-                            style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().testTag("report.table.pages")) { page ->
+            val visible = listOf(ReportColumn.Endpoint) + panels[page]
+            val pageSemantics = if (page == currentPage) Modifier else Modifier.clearAndSetSemantics { }
+            Box(Modifier.fillMaxSize().then(pageSemantics)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    item {
+                        Surface(color = colors.surfaceContainer, shape = RoundedCornerShape(12.dp)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                                visible.forEach { col ->
+                                    Row(Modifier.weight(if (col == ReportColumn.Endpoint) 1.65f else 1f)
+                                        .clickable { onSort(col) }.heightIn(min = 48.dp).padding(horizontal = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text(stringResource(col.label), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                                            color = colors.onSurfaceVariant)
+                                        val active = sortColumn == col
+                                        val ascending = direction == ReportSortDirection.Ascending
+                                        Icon(if (!active) Icons.Outlined.SwapVert else if (ascending) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward,
+                                            if (active) stringResource(if (ascending) R.string.sorted_ascending else R.string.sorted_descending) else null,
+                                            Modifier.size(14.dp), tint = if (active) colors.primary else colors.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    items(rows) { endpoint ->
+                        Surface(onClick = { onRow(endpoint) }, color = colors.surfaceContainerLow, shape = RoundedCornerShape(9.dp)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 59.dp), verticalAlignment = Alignment.CenterVertically) {
+                                visible.forEach { col ->
+                                    Text(reportImageValue(endpoint, col, working, torn, failed, yes, no),
+                                        Modifier.weight(if (col == ReportColumn.Endpoint) 1.65f else 1f).padding(horizontal = 8.dp, vertical = 6.dp),
+                                        fontFamily = if (col == ReportColumn.Endpoint) FontFamily.Monospace else FontFamily.Default,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -941,33 +1062,28 @@ private fun DetailedReportTable(
 }
 
 @Composable
-private fun PlainReport(item: HistoryEntity, viewModel: AppViewModel, enabled: Boolean, save: () -> Unit) {
-    val failure = stringResource(R.string.operation_failed)
-    val result by produceState<Result<TextDocument>?>(null, item, enabled) {
-        value = null
-        if (enabled) {
-            value = try {
-                Result.success(viewModel.renderPlainReport(item))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp)) {
-            val document = result?.getOrNull()
-            when {
-                !enabled -> Text(stringResource(R.string.active_operation), Modifier.align(Alignment.Center))
-                document != null -> SelectionContainer {
-                    Text(document.content, Modifier.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+private fun PlainReport(result: Result<TextDocument>?, enabled: Boolean) {
+    val document = result?.getOrNull()
+    Box(Modifier.fillMaxSize()) {
+        when {
+            !enabled -> Text(stringResource(R.string.active_operation), Modifier.align(Alignment.Center))
+            document != null -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                GroupTitle(stringResource(R.string.report_section))
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Description, null, tint = MaterialTheme.colorScheme.primary)
+                            Text(document.fileName, style = MaterialTheme.typography.titleMedium)
+                        }
+                        SelectionContainer {
+                            Text(document.content, Modifier.horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
-                result == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                else -> Text(result?.exceptionOrNull()?.message ?: failure, Modifier.align(Alignment.Center))
             }
+            result == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+            else -> Text(result.exceptionOrNull()?.message ?: stringResource(R.string.operation_failed), Modifier.align(Alignment.Center))
         }
-        ReportFileActions(onShare = { viewModel.shareReport(item) }, onDownload = save, enabled = enabled && result?.isSuccess == true)
     }
 }
 

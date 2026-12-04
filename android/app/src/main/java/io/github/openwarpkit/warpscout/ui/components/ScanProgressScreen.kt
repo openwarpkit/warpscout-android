@@ -5,6 +5,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,14 +17,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.OperationState
+import io.github.openwarpkit.warpscout.core.parseStoredScanOptions
+import io.github.openwarpkit.warpscout.data.HistoryEntity
+import io.github.openwarpkit.warpscout.ui.screen.GroupItem
+import io.github.openwarpkit.warpscout.ui.screen.localizedPreset
+import io.github.openwarpkit.warpscout.ui.screen.protocolSummaryLabel
 import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
 internal fun ScanProgressScreen(
     state: OperationState,
-    finishedAt: Long?,
-    status: String?,
+    item: HistoryEntity?,
     onBack: () -> Unit,
     onOpenReport: () -> Unit
 ) {
@@ -32,10 +39,11 @@ internal fun ScanProgressScreen(
             delay(1000)
         }
     }
-    val elapsed = (((finishedAt ?: now) - state.startedAt) / 1000).coerceAtLeast(0)
+    val end = if (state.running) now else item?.finishedAt ?: now
+    val elapsed = ((end - state.startedAt) / 1000).coerceAtLeast(0)
     val title = when {
         state.running -> state.phase.ifBlank { stringResource(R.string.phase_preparing) }
-        status == "Interrupted" -> stringResource(R.string.status_interrupted)
+        item?.status == "Interrupted" -> stringResource(R.string.status_interrupted)
         state.errorMessage != null -> stringResource(R.string.status_failed)
         else -> stringResource(R.string.status_completed)
     }
@@ -58,26 +66,25 @@ internal fun ScanProgressScreen(
                 }
             }
             state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (item != null) {
+                val options = remember(item.optionsJson) { parseStoredScanOptions(item.optionsJson) }
+                Text(stringResource(R.string.scan_settings), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                GroupItem(
+                    localizedPreset(item.preset), Icons.Outlined.Layers,
+                    listOf(protocolSummaryLabel(item.protocol), if (options.ipv6) "IPv6" else "IPv4")
+                        .filter(String::isNotBlank).joinToString(" · "),
+                    first = true, last = true
+                )
+            }
             Text(stringResource(R.string.report_section), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                listOf(
-                    R.string.working_endpoints to state.working.toString(),
-                    R.string.elapsed to String.format(Locale.ROOT, "%02d:%02d", elapsed / 60, elapsed % 60)
-                ).forEachIndexed { index, (id, value) ->
-                    Surface(shape = connectedShape(index == 0, index == 1), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(stringResource(id))
-                            Text(value, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
+                GroupItem(stringResource(R.string.working_endpoints), Icons.Outlined.CheckCircle, state.working.toString(), first = true)
+                GroupItem(stringResource(R.string.elapsed), Icons.Outlined.Schedule,
+                    String.format(Locale.ROOT, "%02d:%02d", elapsed / 60, elapsed % 60), last = true)
             }
             if (!state.running && state.historyId != null) {
-                FilledTonalButton(onClick = onOpenReport, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Outlined.Description, null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.view_report))
-                }
+                GroupItem(stringResource(R.string.view_report), Icons.Outlined.Description,
+                    first = true, last = true, destination = true, onClick = onOpenReport)
             }
         }
     }

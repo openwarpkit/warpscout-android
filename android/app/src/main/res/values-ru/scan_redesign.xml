@@ -1,4 +1,6 @@
 <resources>
+    <string name="scan_auto_i1_hint">Пробует до пяти профилей I1 и выбирает подходящий.</string>
+    <string name="scan_nested_hint">Направляет трафик через два туннеля WARP.</string>
     <string name="scan_general">Основное</string>
     <string name="scan_connection">Подключение</string>
     <string name="scan_checks">Проверки</string>

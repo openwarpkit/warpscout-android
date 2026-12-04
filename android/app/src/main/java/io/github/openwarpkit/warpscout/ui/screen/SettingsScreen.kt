@@ -21,11 +21,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,7 +48,7 @@ import io.github.openwarpkit.warpscout.ui.AppViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () -> Unit) {
+fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () -> Unit, onDetailChanged: (Boolean) -> Unit = {}) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val updateResult by viewModel.updateResult.collectAsStateWithLifecycle()
     val updateChecking by viewModel.updateChecking.collectAsStateWithLifecycle()
@@ -61,6 +60,10 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
     var showUpdates by rememberSaveable { mutableStateOf(false) }
     BackHandler(showUpdates) { showUpdates = false }
+    DisposableEffect(showUpdates) {
+        onDetailChanged(showUpdates)
+        onDispose { onDetailChanged(false) }
+    }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(exportError) {
@@ -87,7 +90,7 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
+                OutlinedButton(onClick = { showClearDialog = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -103,54 +106,26 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     if (showUpdates) {
+                        val offer = storedUpdate.availableUpdate
+                        val checked = updateResult?.getOrNull()
+                        val error = updateResult?.exceptionOrNull()
+                        val status = when {
+                            updateChecking -> stringResource(R.string.checking_updates)
+                            error != null -> error.message ?: stringResource(R.string.operation_failed)
+                            checked != null && !checked.updateAvailable && offer == null ->
+                                stringResource(if (checked.releaseFound) R.string.update_current else R.string.no_android_releases)
+                            else -> null
+                        }
                         GroupTitle(stringResource(R.string.android_version))
-                        GroupItem(stringResource(R.string.android_version), Icons.Outlined.Android,
-                            io.github.openwarpkit.warpscout.BuildConfig.VERSION_NAME, first = true)
-                        GroupFields(first = false, last = true) {
-                            OutlinedButton(
-                                onClick = viewModel::checkUpdates,
-                                enabled = !updateChecking && updateDownloadState is UpdateDownloadState.Idle,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                if (updateChecking) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                    Text(stringResource(R.string.checking_updates), modifier = Modifier.padding(start = 10.dp))
-                                } else {
-                                    Text(stringResource(R.string.check_updates))
-                                }
-                            }
-                            updateResult?.fold(
-                                onSuccess = { result ->
-                                    if (!result.updateAvailable && storedUpdate.availableUpdate == null) {
-                                        Text(
-                                            if (!result.releaseFound) {
-                                                stringResource(R.string.no_android_releases)
-                                            } else {
-                                                stringResource(R.string.update_current)
-                                            },
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                },
-                                onFailure = { Text(it.message ?: stringResource(R.string.operation_failed), color = MaterialTheme.colorScheme.error) }
-                            )
-                            storedUpdate.availableUpdate?.let { update ->
-                                Text(
-                                    text = stringResource(R.string.update_available, update.version),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Button(
-                                    onClick = viewModel::showUpdatePrompt,
-                                    enabled = updateDownloadState is UpdateDownloadState.Idle,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(stringResource(R.string.update_now))
-                                }
-                            }
+                        GroupItem(stringResource(R.string.android_version), Icons.Outlined.VerifiedUser,
+                            io.github.openwarpkit.warpscout.BuildConfig.VERSION_NAME, first = true, destination = true, onClick = onAbout)
+                        GroupItem(stringResource(R.string.check_updates), Icons.Outlined.Refresh, status,
+                            last = offer == null, enabled = !updateChecking && updateDownloadState is UpdateDownloadState.Idle,
+                            busy = updateChecking, valueError = !updateChecking && error != null, onClick = viewModel::checkUpdates)
+                        if (offer != null) {
+                            GroupItem(stringResource(R.string.update_now), Icons.Outlined.Download,
+                                stringResource(R.string.update_available, offer.version), last = true,
+                                enabled = updateDownloadState is UpdateDownloadState.Idle, onClick = viewModel::showUpdatePrompt)
                         }
                     } else {
                         AccountProfileSection(viewModel, onProfiles)
@@ -169,8 +144,8 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
                         GroupItem(stringResource(R.string.dynamic_color), Icons.Outlined.Palette,
                             checked = settings.dynamicColor) { viewModel.setDynamicColor(!settings.dynamicColor) }
                         LanguageSelector()
-                        GroupItem(stringResource(R.string.android_updates), Icons.Outlined.SystemUpdate) { showUpdates = true }
-                        GroupItem(stringResource(R.string.about), Icons.Outlined.Info) { onAbout() }
+                        GroupItem(stringResource(R.string.android_updates), Icons.Outlined.SystemUpdate, destination = true) { showUpdates = true }
+                        GroupItem(stringResource(R.string.about), Icons.Outlined.Info, destination = true) { onAbout() }
                         GroupItem(stringResource(R.string.clear_app_data), Icons.Outlined.DeleteForever, last = true,
                             enabled = !operation.running, danger = true) { showClearDialog = true }
                     }
@@ -188,11 +163,16 @@ private fun LanguageSelector() {
     val options = listOf("" to stringResource(R.string.language_system),
         "ru" to stringResource(R.string.language_russian), "en" to stringResource(R.string.language_english))
     val label = options.firstOrNull { it.first == tag }?.second ?: options.first().second
-    GroupItem(stringResource(R.string.language), Icons.Outlined.Language, label) { open = true }
+    GroupItem(stringResource(R.string.language), Icons.Outlined.Language, label, choice = true) { open = true }
     if (open) SingleChoiceDialog(
         stringResource(R.string.language),
-        options.map { (id, name) -> id to when(id) { "ru" -> "🇷🇺  $name"; "en" -> "🇬🇧  $name"; else -> name } },
-        tag, { open = false }
+        options, tag, { open = false }, leading = { language ->
+            when (language) {
+                "ru" -> Text("🇷🇺")
+                "en" -> Text("🇬🇧")
+                else -> androidx.compose.material3.Icon(Icons.Outlined.Language, null, Modifier.size(22.dp))
+            }
+        }
     ) {
         open = false
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(it))

@@ -27,8 +27,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,7 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,7 +73,12 @@ fun ProfilesScreen(viewModel: AppViewModel, onBack: () -> Unit) {
     var deleting by rememberSaveable { mutableStateOf<Int?>(null) }
     val enabled = !operation.running
 
-    RedesignScaffold(stringResource(R.string.warp_profiles), onBack) { insets ->
+    RedesignScaffold(stringResource(R.string.warp_profiles), onBack, bottomBar = {
+        ToolActions(stringResource(R.string.create_account), enabled, viewModel::registerAccount) {
+            androidx.compose.material3.OutlinedIconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                enabled = enabled) { Icon(Icons.Outlined.UploadFile, stringResource(R.string.import_account)) }
+        }
+    }) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -105,10 +108,7 @@ fun ProfilesScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-            ToolActions(stringResource(R.string.create_account), enabled, viewModel::registerAccount) {
-                androidx.compose.material3.OutlinedIconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                    enabled = enabled) { Icon(Icons.Outlined.UploadFile, stringResource(R.string.import_account)) }
-            }
+
         }
     }
     profiles.entries.firstOrNull { it.number == deleting }?.let { profile ->
@@ -125,7 +125,7 @@ fun ProfilesScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                     Text(stringResource(R.string.delete_profile))
                 }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } }
+            dismissButton = { OutlinedButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 }
@@ -140,9 +140,9 @@ private fun RenameProfileRow(profile: AccountProfile, enabled: Boolean, onCancel
                 draft, { draft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(stringResource(R.string.profile_name)) }
             )
-            Row(Modifier.align(Alignment.End)) {
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
-                TextButton(onClick = { onSave(draft) }, enabled = enabled && draft.isNotBlank()) {
+            Row(Modifier.align(Alignment.End).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+                Button(onClick = { onSave(draft) }, enabled = enabled && draft.isNotBlank()) {
                     Text(stringResource(R.string.save_profile))
                 }
             }
@@ -205,9 +205,24 @@ internal fun ProfileRow(
                 IconButton(onClick = { openMenu = true }, enabled = enabled) {
                     Icon(Icons.Outlined.MoreVert, stringResource(R.string.profile_actions))
                 }
-                DropdownMenu(expanded = openMenu, onDismissRequest = { openMenu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.rename_profile)) }, onClick = { openMenu = false; onRename() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_profile)) }, onClick = { openMenu = false; onDelete() })
+                if (openMenu) {
+                    AlertDialog(
+                        onDismissRequest = { openMenu = false },
+                        title = { Text(stringResource(R.string.profile_actions)) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                GroupItem(stringResource(R.string.rename_profile), Icons.Outlined.Edit, first = true) {
+                                    openMenu = false
+                                    onRename()
+                                }
+                                GroupItem(stringResource(R.string.delete_profile), Icons.Outlined.Delete, last = true, danger = true) {
+                                    openMenu = false
+                                    onDelete()
+                                }
+                            }
+                        },
+                        confirmButton = { OutlinedButton(onClick = { openMenu = false }) { Text(stringResource(R.string.cancel)) } }
+                    )
                 }
             }
         }

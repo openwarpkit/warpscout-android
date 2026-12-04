@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -39,7 +41,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,7 +114,7 @@ fun UpdateAvailableSheet(
             title = { Text(stringResource(R.string.stop_scan_for_update_title)) },
             text = { Text(stringResource(R.string.stop_scan_for_update_message)) },
             dismissButton = {
-                TextButton(onClick = { confirmScan = null }) { Text(stringResource(R.string.cancel)) }
+                OutlinedButton(onClick = { confirmScan = null }) { Text(stringResource(R.string.cancel)) }
             },
             confirmButton = {
                 Button(colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError), onClick = {
@@ -128,7 +129,7 @@ fun UpdateAvailableSheet(
             onDismissRequest = { showBusy = false },
             text = { Text(stringResource(R.string.update_operation_in_progress)) },
             confirmButton = {
-                TextButton(onClick = { showBusy = false }) { Text(stringResource(R.string.dismiss)) }
+                OutlinedButton(onClick = { showBusy = false }) { Text(stringResource(R.string.dismiss)) }
             }
         )
     }
@@ -150,32 +151,34 @@ fun UpdateWizardScreen(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Box(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        when (state) {
-                            is UpdateDownloadState.Downloading -> OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.cancel_download))
-                            }
-                            is UpdateDownloadState.Ready -> {
-                                Button(onClick = onInstall, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.install_update)) }
-                                HelpIcon(stringResource(R.string.install_update), stringResource(R.string.install_permission_hint))
-                            }
-                            is UpdateDownloadState.Failed -> {
-                                OutlinedButton(onClick = { onOpenRelease(state.update.releaseUrl) }, modifier = Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.open_release_page), textAlign = TextAlign.Center)
+                        Row(
+                            Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            when (state) {
+                                is UpdateDownloadState.Downloading -> OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.cancel_download))
                                 }
-                                Button(onClick = onRetry, modifier = Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.retry_download), textAlign = TextAlign.Center)
+                                is UpdateDownloadState.Ready -> {
+                                    Button(onClick = onInstall, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.install_update)) }
                                 }
+                                is UpdateDownloadState.Failed -> {
+                                    OutlinedButton(onClick = { onOpenRelease(state.update.releaseUrl) }, modifier = Modifier.weight(1f)) {
+                                        Text(stringResource(R.string.open_release_page), textAlign = TextAlign.Center)
+                                    }
+                                    Button(onClick = onRetry, modifier = Modifier.weight(1f)) {
+                                        Text(stringResource(R.string.retry_download), textAlign = TextAlign.Center)
+                                    }
+                                }
+                                UpdateDownloadState.Idle -> Unit
                             }
-                            UpdateDownloadState.Idle -> Unit
                         }
                     }
                 }
@@ -236,6 +239,9 @@ fun UpdateWizardScreen(
                             StatusMark(Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.height(24.dp))
                             UpdateHeading(stringResource(R.string.update_ready_title), stringResource(R.string.update_ready_message, stage.update.version))
+                            Spacer(Modifier.height(8.dp))
+                            Text(stringResource(R.string.install_permission_hint), textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         is UpdateDownloadState.Failed -> {
                             StatusMark(Icons.Outlined.ErrorOutline, MaterialTheme.colorScheme.error)

@@ -58,6 +58,7 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -157,7 +158,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 @Composable
-private fun MainNavigation(viewModel: AppViewModel) {
+internal fun MainNavigation(viewModel: AppViewModel) {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -165,7 +166,6 @@ private fun MainNavigation(viewModel: AppViewModel) {
     var scanAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val registerScanAction = remember { { action: (() -> Unit)? -> scanAction = action } }
     var pendingStart by remember { mutableStateOf(false) }
-    var toolDetail by rememberSaveable { mutableStateOf(false) }
     var shownScan by rememberSaveable { mutableLongStateOf(-1L) }
 
     LaunchedEffect(route, pendingStart, scanAction) {
@@ -201,7 +201,8 @@ private fun MainNavigation(viewModel: AppViewModel) {
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
-        val showBar = route?.startsWith("config/") != true && !(route == "tools" && toolDetail)
+        val detailOpen = entry?.savedStateHandle?.getStateFlow(DETAIL_OPEN, false)?.collectAsStateWithLifecycle()?.value == true
+        val showBar = !detailOpen && (destinations.any { it.route == route } || route == "scan-progress" || route == REPORT_ROUTE)
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -212,7 +213,7 @@ private fun MainNavigation(viewModel: AppViewModel) {
             }
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                if (wide) {
+                if (wide && showBar) {
                     NavigationRail(header = { ScanControl(operation, startOrStop) }) {
                         destinations.forEach { destination ->
                             NavigationRailItem(
@@ -224,7 +225,7 @@ private fun MainNavigation(viewModel: AppViewModel) {
                         }
                     }
                 }
-                AppNavHost(viewModel, navController, registerScanAction, { toolDetail = it })
+                AppNavHost(viewModel, navController, registerScanAction)
             }
         }
     }
@@ -257,10 +258,13 @@ private fun CompactNavigation(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
                     ) {
                         Box(Modifier.size(48.dp, 38.dp), contentAlignment = Alignment.Center) {
-                            Icon(destination.icon, stringResource(destination.label), Modifier.size(20.dp))
+                            Icon(
+                                destination.icon, stringResource(destination.label), Modifier.size(18.dp),
+                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -293,11 +297,12 @@ private fun ScanControl(operation: OperationState, onClick: () -> Unit) {
 private fun AppNavHost(
     viewModel: AppViewModel,
     navController: androidx.navigation.NavHostController,
-    registerScanAction: ((() -> Unit)?) -> Unit,
-    onToolDetail: (Boolean) -> Unit
+    registerScanAction: ((() -> Unit)?) -> Unit
 ) {
     NavHost(navController = navController, startDestination = SCAN_ROUTE) {
-        composable(SCAN_ROUTE) { ScanScreen(viewModel, registerScanAction) }
+        composable(SCAN_ROUTE) { entry ->
+            ScanScreen(viewModel, registerScanAction, onDetailChanged = entry.onDetailChanged())
+        }
         composable("scan-progress") {
             val state by viewModel.operation.collectAsStateWithLifecycle()
             val history by viewModel.history.collectAsStateWithLifecycle()
@@ -308,8 +313,7 @@ private fun AppNavHost(
             }
             ScanProgressScreen(
                 state = state,
-                finishedAt = item?.finishedAt,
-                status = item?.status,
+                item = item,
                 onBack = { navController.navigatePrimary(SCAN_ROUTE) },
                 onOpenReport = { state.historyId?.let { navController.navigate("report/$it") } }
             )
@@ -321,19 +325,22 @@ private fun AppNavHost(
                 onOpenReport = { historyId -> navController.navigate("report/$historyId") }
             )
         }
-        composable("tools") {
+        composable("tools") { entry ->
             ToolsScreen(
                 viewModel = viewModel,
                 onOpenScan = { navController.navigatePrimary("scan") },
-                onDetailVisibilityChange = onToolDetail
+                onDetailVisibilityChange = entry.onDetailChanged()
             )
         }
-        composable("settings") {
-            SettingsScreen(viewModel, onAbout = { navController.navigate("about") }, onProfiles = { navController.navigate("profiles") })
+        composable("settings") { entry ->
+            SettingsScreen(
+                viewModel, onAbout = { navController.navigate("about") },
+                onProfiles = { navController.navigate("profiles") }, onDetailChanged = entry.onDetailChanged()
+            )
         }
         composable("profiles") { ProfilesScreen(viewModel, onBack = { navController.popBackStack() }) }
         composable("about") { AboutScreen(viewModel, onBack = { navController.popBackStack() }) }
-        composable("report/{historyId}") { entry ->
+        composable(REPORT_ROUTE) { entry ->
             val historyId = entry.arguments?.getString("historyId")?.toLongOrNull()
             if (historyId != null) {
                 ReportScreen(
@@ -341,6 +348,7 @@ private fun AppNavHost(
                     historyId = historyId,
                     onBack = { navController.popBackStack() },
                     onUseForScan = { navController.navigatePrimary(SCAN_ROUTE) },
+                    onDetailChanged = entry.onDetailChanged(),
                     onViewConfig = { format, endpoint -> navController.navigate("config/$historyId/$format?endpoint=${Uri.encode(endpoint)}") }
                 )
             }
@@ -366,6 +374,15 @@ private fun AppNavHost(
             }
         }
     }
+}
+
+private const val DETAIL_OPEN = "detailOpen"
+private const val REPORT_ROUTE = "report/{historyId}"
+
+@Composable
+private fun NavBackStackEntry.onDetailChanged(): (Boolean) -> Unit {
+    val handle = savedStateHandle
+    return remember(handle) { { open -> handle[DETAIL_OPEN] = open } }
 }
 
 private fun primaryRouteFor(route: String?): String? = when {

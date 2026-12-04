@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -30,11 +31,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -131,7 +132,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showSocksInstructions = false }) {
+                OutlinedButton(onClick = { showSocksInstructions = false }) {
                     Text(stringResource(R.string.socks_instructions_done))
                 }
             }
@@ -151,36 +152,56 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
     }
     if (socksProtocolExpanded) {
         SingleChoiceDialog(stringResource(R.string.protocol), tunnelProtocols.map { it.id to it.label }, socksProtocol,
-            { socksProtocolExpanded = false }) {
+            { socksProtocolExpanded = false }, leading = { Icon(Icons.Outlined.Layers, null, Modifier.size(22.dp)) }) {
             viewModel.setSocksProtocol(it)
             socksProtocolExpanded = false
         }
     }
 
-    key(selected, showingResult) {
-        RedesignScaffold(stringResource(title), if (selected == null) null else back) { padding ->
+    if (showingResult && result != null) {
+        LastSearchPanel(
+            result = result,
+            onBack = back,
+            snackbar = snackbarHostState,
+            enabled = !operation.running,
+            onApply = { if (!operation.running && viewModel.applyToolResult(it)) onOpenScan() },
+            onSave = {
+                pendingDocument = it
+                saveLauncher.launch(it.fileName)
+            },
+            onShare = viewModel::shareText
+        )
+    } else key(selected, showingResult) {
+        RedesignScaffold(stringResource(title), if (selected == null) null else back, bottomBar = {
+            if (selected != null && !showingResult) {
+                val valid = selected != "socks" || (socksEndpoint.isNotBlank() && socksPort.toIntOrNull() in 1..65535)
+                ToolActions(stringResource(if (running) R.string.stop_operation else R.string.start),
+                    enabled = running || (!operation.running && valid), onAction = {
+                        if (running) viewModel.stop()
+                        else if (selected == "socks") {
+                            viewModel.start(socksOperationParameters(socksEndpoint.trim(), socksPort.toInt(), socksProtocol).toOperationRequest())
+                        } else {
+                            val protocol = if (isJunk) "awg" else "masque"
+                            val payload = JSONObject().put("protocol", protocol).put("timeoutSec", 2)
+                                .put("jobs", if (isJunk) 10 else 14).put("samplePerSubnet", if (isJunk) 3 else 1)
+                                .put("tunnelPingCount", 10)
+                            if (isJunk) junkI1.trim().takeIf(String::isNotEmpty)?.let { payload.put("awgI1", it) }
+                            else payload.put("masqueAttempts", 3)
+                            viewModel.start(OperationRequest(selected, payload.toString(), protocol = protocol))
+                        }
+                    })
+            }
+        }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
                 Column(Modifier.fillMaxSize()) {
-                    if (showingResult && result != null) {
-                        LastSearchPanel(
-                            result = result,
-                            enabled = !operation.running,
-                            onApply = { if (!operation.running && viewModel.applyToolResult(it)) onOpenScan() },
-                            onSave = {
-                                pendingDocument = it
-                                saveLauncher.launch(it.fileName)
-                            },
-                            onShare = viewModel::shareText
-                        )
-                        return@Column
-                    }
+
                     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (selected == null) {
                             GroupTitle(stringResource(R.string.secondary_general))
-                            GroupItem(stringResource(R.string.find_junk), Icons.Outlined.Layers, "AWG · I1", first = true) { tool = "find-junk" }
-                            GroupItem(stringResource(R.string.find_sni), Icons.Outlined.Public, "MASQUE H3 / H2") { tool = "find-sni" }
-                            GroupItem(stringResource(R.string.socks), Icons.Outlined.Hub, "127.0.0.1:$socksPort", last = true) { tool = "socks" }
+                            GroupItem(stringResource(R.string.find_junk), Icons.Outlined.Layers, "AWG · I1", first = true, destination = true) { tool = "find-junk" }
+                            GroupItem(stringResource(R.string.find_sni), Icons.Outlined.Public, "MASQUE H3 / H2", destination = true) { tool = "find-sni" }
+                            GroupItem(stringResource(R.string.socks), Icons.Outlined.Hub, "127.0.0.1:$socksPort", last = true, destination = true) { tool = "socks" }
                         } else {
                             val description = when(selected) {
                                 "find-junk" -> R.string.find_junk_description
@@ -192,7 +213,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
                                 GroupTitle(stringResource(R.string.secondary_general))
                                 GroupItem(stringResource(R.string.protocol), Icons.Outlined.Layers,
                                     tunnelProtocols.firstOrNull { it.id == socksProtocol }?.label ?: socksProtocol,
-                                    first = true, enabled = !operation.running) { socksProtocolExpanded = true }
+                                    first = true, enabled = !operation.running, choice = true) { socksProtocolExpanded = true }
                                 GroupFields(first = false, last = true) {
                                     OutlinedTextField(socksEndpoint, viewModel::setSocksEndpoint,
                                         label = { Text(stringResource(R.string.best_endpoint)) }, modifier = Modifier.fillMaxWidth(),
@@ -211,14 +232,14 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
                                     GroupTitle(stringResource(R.string.secondary_general))
                                     GroupFields(first = true, last = true) {
                                         OutlinedTextField(junkI1, { junkI1 = it }, label = { Text("I1") },
-                                            trailingIcon = { HelpIcon("I1", stringResource(R.string.find_junk_i1_hint)) },
+                                            supportingText = { Text(stringResource(R.string.find_junk_i1_hint)) },
                                             enabled = !operation.running, singleLine = true, modifier = Modifier.fillMaxWidth())
                                     }
                                 }
                                 GroupTitle(stringResource(R.string.nav_history))
                                 GroupItem(stringResource(R.string.last_search), Icons.Outlined.History,
                                     result?.let { DateFormat.getDateTimeInstance().format(Date(it.finishedAt)) },
-                                    first = true, last = true, enabled = result != null) { showingResult = true }
+                                    first = true, last = true, enabled = result != null, destination = true) { showingResult = true }
                             }
                             if (operation.operation == selected && running) {
                                 GroupTitle(stringResource(R.string.progress))
@@ -230,24 +251,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
                             }
                         }
                     }
-                    if (selected != null && !showingResult) {
-                        val valid = selected != "socks" || (socksEndpoint.isNotBlank() && socksPort.toIntOrNull() in 1..65535)
-                        ToolActions(stringResource(if (running) R.string.stop_operation else R.string.start),
-                            enabled = running || (!operation.running && valid), onAction = {
-                                if (running) viewModel.stop()
-                                else if (selected == "socks") {
-                                    viewModel.start(socksOperationParameters(socksEndpoint.trim(), socksPort.toInt(), socksProtocol).toOperationRequest())
-                                } else {
-                                    val protocol = if (isJunk) "awg" else "masque"
-                                    val payload = JSONObject().put("protocol", protocol).put("timeoutSec", 2)
-                                        .put("jobs", if (isJunk) 10 else 14).put("samplePerSubnet", if (isJunk) 3 else 1)
-                                        .put("tunnelPingCount", 10)
-                                    if (isJunk) junkI1.trim().takeIf(String::isNotEmpty)?.let { payload.put("awgI1", it) }
-                                    else payload.put("masqueAttempts", 3)
-                                    viewModel.start(OperationRequest(selected, payload.toString(), protocol = protocol))
-                                }
-                            })
-                    }
+
                 }
                 SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
             }
@@ -282,7 +286,7 @@ private fun SocksOperationParameters.toOperationRequest(): OperationRequest {
 
 @Composable
 private fun LastSearchPanel(
-    result: ToolSearchResult,
+    result: ToolSearchResult, onBack: () -> Unit, snackbar: SnackbarHostState,
     enabled: Boolean,
     onApply: (ToolSearchResult) -> Unit,
     onSave: (TextDocument) -> Unit,
@@ -298,30 +302,7 @@ private fun LastSearchPanel(
         discoveryDocument(result, requestParameters, selectedParameters, attempts)
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            GroupTitle(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(result.finishedAt)))
-            GroupFields(first = true, last = true) {
-                result.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                ParameterBlock(stringResource(R.string.search_parameters), requestParameters)
-                if (selectedParameters != null) {
-                    ParameterBlock(stringResource(R.string.selected_parameters), selectedParameters)
-                    TextButton(onClick = { copyText(context, selectedParameters) }) {
-                        Icon(Icons.Outlined.ContentCopy, null)
-                        Text(stringResource(R.string.copy_parameters), Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-            GroupTitle(stringResource(R.string.tested_variants))
-            if (attempts.isEmpty()) {
-                GroupFields(true, true) { Text(stringResource(R.string.no_results)) }
-            } else {
-                attempts.forEachIndexed { index, attempt ->
-                    GroupFields(index == 0, index == attempts.lastIndex) { DiscoveryAttemptRow(index + 1, attempt) }
-                }
-            }
-        }
+    RedesignScaffold(stringResource(R.string.last_search), onBack, bottomBar = {
         ToolActions(
             stringResource(if (selectedParameters == null) R.string.save_variants else R.string.use_for_scan),
             enabled = selectedParameters == null || enabled,
@@ -335,6 +316,33 @@ private fun LastSearchPanel(
             androidx.compose.material3.OutlinedIconButton(onClick = { onShare(document) }) {
                 Icon(Icons.Outlined.Share, stringResource(R.string.share_variants))
             }
+        }
+    }) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                GroupTitle(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(result.finishedAt)))
+                GroupFields(first = true, last = true) {
+                    result.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    ParameterBlock(stringResource(R.string.search_parameters), requestParameters)
+                    if (selectedParameters != null) {
+                        ParameterBlock(stringResource(R.string.selected_parameters), selectedParameters)
+                        OutlinedButton(onClick = { copyText(context, selectedParameters) }) {
+                            Icon(Icons.Outlined.ContentCopy, null)
+                            Text(stringResource(R.string.copy_parameters), Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+                GroupTitle(stringResource(R.string.tested_variants))
+                if (attempts.isEmpty()) {
+                    GroupFields(true, true) { Text(stringResource(R.string.no_results)) }
+                } else {
+                    attempts.forEachIndexed { index, attempt ->
+                        GroupFields(index == 0, index == attempts.lastIndex) { DiscoveryAttemptRow(index + 1, attempt) }
+                    }
+                }
+            }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
 }

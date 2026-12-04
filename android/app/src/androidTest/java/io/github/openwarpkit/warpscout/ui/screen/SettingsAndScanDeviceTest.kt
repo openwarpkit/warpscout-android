@@ -85,7 +85,7 @@ class SettingsAndScanDeviceTest {
         }
     }
 
-    @Test fun manualI1AndTelegramHelpInDarkTheme() {
+    @Test fun manualI1AndInlineDescriptionsInDarkTheme() {
         compose.runOnUiThread {
             val vm = ViewModelProvider(compose.activity)[AppViewModel::class.java]
             compose.activity.setContent { MaterialTheme(colorScheme = darkColorScheme()) { ScanScreen(vm) } }
@@ -93,6 +93,8 @@ class SettingsAndScanDeviceTest {
         text(R.string.scan_description).assertExists()
         text(R.string.scan_connection).performClick()
         text(R.string.awg_parameters).performClick()
+        text(R.string.scan_auto_i1_hint).assertExists()
+        info(R.string.awg_auto_i1).assertDoesNotExist()
         text(R.string.i1_domain).assertDoesNotExist()
         text(R.string.generate_i1).assertDoesNotExist()
         tapSwitch(R.string.awg_auto_i1)
@@ -106,10 +108,8 @@ class SettingsAndScanDeviceTest {
         info(R.string.navigate_up).performClick()
         info(R.string.navigate_up).performClick()
         text(R.string.scan_checks).performClick()
-        info(R.string.check_telegram).performScrollTo().performClick()
+        info(R.string.check_telegram).assertDoesNotExist()
         text(R.string.check_telegram_description).assertExists()
-        text(R.string.socks_instructions_done).performClick()
-        text(R.string.check_telegram_description).assertDoesNotExist()
     }
 
     @Test fun nestedFieldsFollowTheirSwitchOnTheAdvancedScreen() {
@@ -119,6 +119,7 @@ class SettingsAndScanDeviceTest {
         }
         text(R.string.scan_connection).performClick()
         text(R.string.expert_mode).performScrollTo().performClick()
+        text(R.string.scan_nested_hint).assertExists()
         text(R.string.through_endpoint).assertIsNotEnabled()
         text(R.string.inner_protocol).assertIsNotEnabled()
         tapSwitch(R.string.warp_in_warp)

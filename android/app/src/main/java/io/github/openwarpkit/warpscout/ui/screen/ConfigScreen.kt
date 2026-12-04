@@ -16,7 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,7 +102,11 @@ fun ConfigScreen(
             viewModel.clearExportError()
         }
     }
-    RedesignScaffold(stringResource(configTitleResource(format)), onBack = onBack) { padding ->
+    RedesignScaffold(stringResource(configTitleResource(format)), onBack = onBack, bottomBar = {
+        if (document != null) {
+            ReportFileActions(onShare = { viewModel.shareConfig(document) }, onDownload = { createDocument.launch(document.fileName) })
+        }
+    }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 !snapshot.loaded || (item != null && result == null) -> Column(
@@ -135,11 +143,6 @@ fun ConfigScreen(
                             }
                         }
                     }
-                    ReportFileActions(
-                        onShare = { viewModel.shareConfig(document) },
-                        onDownload = { createDocument.launch(document.fileName) },
-                        modifier = Modifier.navigationBarsPadding()
-                    )
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -161,15 +164,25 @@ internal fun ReportFileActions(
 
 @Composable
 internal fun ReportActionBar(
-    secondary: Int, secondaryIcon: androidx.compose.ui.graphics.vector.ImageVector, secondaryClick: () -> Unit,
+    secondary: Int? = null, secondaryIcon: androidx.compose.ui.graphics.vector.ImageVector? = null, secondaryClick: () -> Unit = {},
     primary: Int, primaryIcon: androidx.compose.ui.graphics.vector.ImageVector, primaryClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier
 ) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = secondaryClick, enabled = enabled, modifier = Modifier.heightIn(min = 50.dp)) { Icon(secondaryIcon, stringResource(secondary)) }
-            Button(onClick = primaryClick, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 50.dp)) {
-                Icon(primaryIcon, null)
-                Text(stringResource(primary), Modifier.padding(start = 8.dp))
+        Column(Modifier.navigationBarsPadding()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (secondary != null && secondaryIcon != null) {
+                    OutlinedButton(onClick = secondaryClick, enabled = enabled, modifier = Modifier.width(66.dp).heightIn(min = 50.dp),
+                        shape = RoundedCornerShape(25.dp), contentPadding = PaddingValues(0.dp)) {
+                        Icon(secondaryIcon, stringResource(secondary), Modifier.size(23.dp))
+                    }
+                }
+                Button(onClick = primaryClick, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                    shape = RoundedCornerShape(25.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)) {
+                    Icon(primaryIcon, null, Modifier.size(22.dp))
+                    Text(stringResource(primary), Modifier.padding(start = 8.dp), textAlign = TextAlign.Center)
+                }
             }
         }
     }

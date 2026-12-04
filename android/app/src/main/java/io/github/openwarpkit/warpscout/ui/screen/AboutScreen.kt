@@ -121,7 +121,7 @@ fun AboutScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                             }
                             GroupItem(stringResource(R.string.link_github), Icons.Outlined.Code, "openwarpkit/warpscout-android",
                                 drawable = R.drawable.ic_github_outline) { openUrl(context, "https://github.com/openwarpkit/warpscout-android") }
-                            GroupItem(stringResource(R.string.project_dependencies), Icons.Outlined.Layers, dependencies.size.toString(), last = true) {
+                            GroupItem(stringResource(R.string.project_dependencies), Icons.Outlined.Layers, dependencies.size.toString(), last = true, destination = true) {
                                 page = R.string.project_dependencies
                             }
                             GroupTitle(stringResource(R.string.secondary_general))
@@ -130,7 +130,7 @@ fun AboutScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                                 copyToClipboard(context, versionLabel, BuildConfig.UPSTREAM_COMMIT)
                                 scope.launch { snackbar.showSnackbar(copied) }
                             }
-                            GroupItem(stringResource(R.string.credits), Icons.Outlined.Person) { page = R.string.credits }
+                            GroupItem(stringResource(R.string.credits), Icons.Outlined.Person, destination = true) { page = R.string.credits }
                             GroupItem(stringResource(R.string.link_chat), Icons.Outlined.Chat, "Telegram", last = true) {
                                 openUrl(context, "https://t.me/+uP82UlLX6Ls3ZDdi")
                             }

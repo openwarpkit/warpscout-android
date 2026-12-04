@@ -22,7 +22,7 @@ internal fun AccountProfileSection(viewModel: AppViewModel, onProfiles: () -> Un
     val current = profiles.entries.firstOrNull { it.number == profiles.current } ?: return
     GroupTitle(stringResource(R.string.warp_profiles))
     GroupItem(stringResource(R.string.current_profile), Icons.Outlined.Person, current.displayName(),
-        first = true, last = true, onClick = onProfiles)
+        first = true, last = true, destination = true, onClick = onProfiles)
     ProfileFeedback(viewModel)
 }
 

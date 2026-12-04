@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Layers
@@ -17,6 +22,9 @@ import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -63,13 +71,17 @@ private enum class ScanPage(@StringRes val title: Int) {
 @Composable
 fun ScanScreen(
     viewModel: AppViewModel,
-    onStartActionChanged: ((() -> Unit)?) -> Unit = {}
+    onStartActionChanged: ((() -> Unit)?) -> Unit = {},
+    onDetailChanged: (Boolean) -> Unit = {}
 ) {
     val operation by viewModel.operation.collectAsStateWithLifecycle()
     val toolProfile by viewModel.toolScanProfile.collectAsStateWithLifecycle()
     val historyProfile by viewModel.historyScanProfile.collectAsStateWithLifecycle()
     var preset by rememberSaveable { mutableStateOf(ScanPreset.Standard) }
     var page by rememberSaveable { mutableStateOf(ScanPage.Home) }
+    val notifyDetail by rememberUpdatedState(onDetailChanged)
+    LaunchedEffect(page) { notifyDetail(page != ScanPage.Home) }
+    DisposableEffect(Unit) { onDispose { notifyDetail(false) } }
     var protocol by rememberSaveable { mutableStateOf(DEFAULT_SCAN_PROTOCOL) }
     var ipv6 by rememberSaveable { mutableStateOf(false) }
     var port by rememberSaveable { mutableStateOf("0") }
@@ -249,7 +261,7 @@ fun ScanScreen(
                             ScanPreset.Standard -> R.string.preset_standard_description
                             ScanPreset.Durable -> R.string.preset_durable_description
                             ScanPreset.Full -> R.string.preset_full_description
-                        }), style = MaterialTheme.typography.bodyMedium)
+                        }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         ScanHeading(R.string.scan_settings)
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             ScanGroup(last = false) {
@@ -258,8 +270,11 @@ fun ScanScreen(
                             }
                             ScanGroup(first = false, last = false) {
                                 val state = stringResource(if (checkTelegram) R.string.setting_enabled else R.string.setting_disabled)
+                                val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                                 ScanRow(stringResource(R.string.scan_checks), "Telegram · $state",
-                                    Icons.Outlined.NetworkCheck, { page = ScanPage.Checks })
+                                    Icons.Outlined.NetworkCheck, { page = ScanPage.Checks },
+                                    iconTint = if (dark) Color(0xFF9BD9B6) else Color(0xFF146448),
+                                    iconContainer = if (dark) Color(0xFF203E34) else Color(0xFFD4EDDF))
                             }
                             ScanGroup(first = false) {
                                 val filters = listOf(target, nodes, countries).filter(String::isNotBlank).joinToString(" · ")
@@ -304,7 +319,7 @@ fun ScanScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             if (masque) ScanGroup(last = false) {
                                 FieldStack {
-                                    ScanField(stringResource(R.string.masque_sni), masqueSni, { masqueSni = it }, enabled = enabled)
+                                    ScanField(stringResource(R.string.masque_sni), masqueSni, { masqueSni = it }, enabled = enabled, icon = Icons.Outlined.Language)
                                     ScanField(stringResource(R.string.masque_attempts), masqueAttempts, { masqueAttempts = it }, numeric = true, enabled = enabled)
                                 }
                             }
@@ -326,14 +341,15 @@ fun ScanScreen(
                                 ScanField(stringResource(R.string.timeout), timeout, { timeout = it }, true, enabled)
                                 ScanField(stringResource(R.string.jobs), jobs, { jobs = it }, true, enabled)
                                 ScanField(stringResource(R.string.mtu), mtu, { mtu = it }, true, enabled)
-                                ScanField(stringResource(R.string.dns), dns, { dns = it }, enabled = enabled)
+                                ScanField(stringResource(R.string.dns), dns, { dns = it }, enabled = enabled, icon = Icons.Outlined.Dns)
                             }
                         }
                         ScanHeading(R.string.scan_connection)
                         ScanGroup {
-                            ScanSwitch(R.string.warp_in_warp, nested, enabled = enabled) { nested = it }
+                            ScanSwitch(R.string.warp_in_warp, nested, Icons.Outlined.Layers, R.string.scan_nested_hint, enabled) { nested = it }
                             FieldStack {
-                                ScanField(stringResource(R.string.through_endpoint), through, { through = it }, enabled = enabled && nested)
+                                ScanField(stringResource(R.string.through_endpoint), through, { through = it },
+                                    enabled = enabled && nested, icon = Icons.Outlined.Language)
                             }
                             ScanChoice(
                                 R.string.inner_protocol, protocols.filter { (id, _) -> id == "wg" || id.isAwgProtocol() },
@@ -344,7 +360,7 @@ fun ScanScreen(
                     ScanPage.Awg -> {
                         ScanHeading(R.string.scan_general)
                         ScanGroup {
-                            ScanSwitch(R.string.awg_auto_i1, autoI1, R.string.awg_auto_i1_description, enabled) { autoI1 = it }
+                            ScanSwitch(R.string.awg_auto_i1, autoI1, Icons.Outlined.Shield, R.string.scan_auto_i1_hint, enabled) { autoI1 = it }
                         }
                         ScanHeading(R.string.scan_settings)
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -362,7 +378,7 @@ fun ScanScreen(
                                                 i1Domain = it
                                                 i1GenerationFailed = false
                                             },
-                                            enabled = enabled, help = R.string.i1_domain_description,
+                                            enabled = enabled, help = R.string.i1_domain_description, icon = Icons.Outlined.Language,
                                             error = if (i1GenerationFailed) stringResource(R.string.i1_generation_failed) else null
                                         )
                                     }
@@ -388,10 +404,10 @@ fun ScanScreen(
                         ScanHeading(R.string.scan_general)
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             ScanGroup(last = bestBy == "speed") {
-                                ScanSwitch(R.string.check_telegram, checkTelegram, R.string.check_telegram_description, enabled) { checkTelegram = it }
+                                ScanSwitch(R.string.check_telegram, checkTelegram, Icons.Outlined.ChatBubbleOutline, R.string.check_telegram_description, enabled) { checkTelegram = it }
                             }
                             if (bestBy != "speed") ScanGroup(first = false) {
-                                ScanSwitch(R.string.speed_test, speedTest, R.string.speed_test_selection_notice, enabled) { speedTest = it }
+                                ScanSwitch(R.string.speed_test, speedTest, Icons.Outlined.Speed, R.string.speed_test_selection_notice, enabled) { speedTest = it }
                             }
                         }
                         HelpLabel(stringResource(R.string.best_endpoint_by),
@@ -408,7 +424,7 @@ fun ScanScreen(
                                     stringResource(R.string.ping_target), pingTarget, {
                                         pingTarget = it
                                         if (it.isNotBlank() && tunnelPings.intOr(0) <= 0) tunnelPings = "10"
-                                    }, enabled = enabled, hint = stringResource(R.string.ping_target_description)
+                                    }, enabled = enabled, hint = stringResource(R.string.ping_target_description), icon = Icons.Outlined.GpsFixed
                                 )
                             }
                         }
@@ -417,9 +433,9 @@ fun ScanScreen(
                         ScanHeading(R.string.scan_general)
                         ScanGroup {
                             FieldStack {
-                                ScanField(stringResource(R.string.custom_target), target, { target = it }, enabled = enabled, hint = stringResource(R.string.scan_target_hint))
-                                ScanField(stringResource(R.string.node_filters), nodes, { nodes = it }, enabled = enabled, hint = stringResource(R.string.scan_nodes_hint))
-                                ScanField(stringResource(R.string.country_filters), countries, { countries = it }, enabled = enabled, hint = stringResource(R.string.scan_countries_hint))
+                                ScanField(stringResource(R.string.custom_target), target, { target = it }, enabled = enabled, hint = stringResource(R.string.scan_target_hint), icon = Icons.Outlined.Language)
+                                ScanField(stringResource(R.string.node_filters), nodes, { nodes = it }, enabled = enabled, hint = stringResource(R.string.scan_nodes_hint), icon = Icons.Outlined.AccountTree)
+                                ScanField(stringResource(R.string.country_filters), countries, { countries = it }, enabled = enabled, hint = stringResource(R.string.scan_countries_hint), icon = Icons.Outlined.Flag)
                             }
                         }
                     }

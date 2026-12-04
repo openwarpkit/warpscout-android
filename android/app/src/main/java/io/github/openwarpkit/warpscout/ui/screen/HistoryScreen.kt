@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.History
@@ -44,6 +42,7 @@ import io.github.openwarpkit.warpscout.ui.AppViewModel
 import io.github.openwarpkit.warpscout.ui.HistoryFocusRequest
 import io.github.openwarpkit.warpscout.ui.HistoryFocusResolution
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
+import io.github.openwarpkit.warpscout.ui.components.RowLeadingIcon
 import io.github.openwarpkit.warpscout.ui.components.connectedShape
 import io.github.openwarpkit.warpscout.ui.resolveHistoryFocus
 import java.text.DateFormat
@@ -174,11 +173,8 @@ private fun HistoryRow(item: HistoryEntity) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(14.dp)) {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.History, null, Modifier.size(20.dp))
-            }
-        }
+        RowLeadingIcon(Icons.Outlined.History, tint = MaterialTheme.colorScheme.primary,
+            containerColor = MaterialTheme.colorScheme.primaryContainer)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 listOf(localizedPreset(item.preset), protocolSummaryLabel(item.protocol)).filter(String::isNotBlank).joinToString(" · "),
