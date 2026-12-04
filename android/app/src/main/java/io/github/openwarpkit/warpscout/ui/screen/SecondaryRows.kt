@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.openwarpkit.warpscout.ui.components.ExpressiveSwitch
 import io.github.openwarpkit.warpscout.ui.components.RowLeadingIcon
@@ -34,7 +36,8 @@ internal fun GroupItem(
     first: Boolean = false, last: Boolean = false, enabled: Boolean = true,
     checked: Boolean? = null, danger: Boolean = false, drawable: Int? = null,
     destination: Boolean = false, choice: Boolean = false, busy: Boolean = false,
-    valueError: Boolean = false, onClick: (() -> Unit)? = null
+    valueError: Boolean = false, trailingIcon: ImageVector? = null, actionLabel: String? = null,
+    compactValue: Boolean = false, onClick: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = when {
@@ -45,7 +48,8 @@ internal fun GroupItem(
     }
     val action = when {
         checked != null && onClick != null -> Modifier.toggleable(checked, enabled = enabled, role = Role.Switch) { onClick() }
-        onClick != null -> Modifier.clickable(enabled = enabled, onClick = onClick)
+        onClick != null -> Modifier.clickable(enabled = enabled, onClickLabel = actionLabel,
+            role = if (actionLabel != null) Role.Button else null, onClick = onClick)
         else -> Modifier
     }
     Surface(shape = connectedShape(first, last), color = colors.surfaceContainerLow) {
@@ -59,12 +63,18 @@ internal fun GroupItem(
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium,
                     color = if (!enabled) colors.onSurface.copy(alpha = 0.38f) else if (danger) colors.error else colors.onSurface)
-                if (!value.isNullOrEmpty()) Text(value, style = MaterialTheme.typography.bodyMedium,
-                    color = if (valueError) colors.error else colors.onSurfaceVariant)
+                if (!value.isNullOrEmpty()) Text(
+                    value, style = if (compactValue) MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.ContentOrLtr)
+                        else MaterialTheme.typography.bodyMedium,
+                    maxLines = if (compactValue) 1 else Int.MAX_VALUE,
+                    overflow = if (compactValue) TextOverflow.MiddleEllipsis else TextOverflow.Clip,
+                    color = if (valueError) colors.error else colors.onSurfaceVariant
+                )
             }
             if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
             else if (checked != null) ExpressiveSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
             else if (choice) Icon(Icons.Outlined.ExpandMore, null, tint = accent)
+            else if (trailingIcon != null) Icon(trailingIcon, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
             else if (onClick != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = accent)
         }
     }

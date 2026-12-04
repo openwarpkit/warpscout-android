@@ -35,6 +35,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.outlined.*
+import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -103,7 +104,7 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
             if (showUpdates) ({ showUpdates = false }) else null
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalNavigationOverlayHeight.current).padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     if (showUpdates) {
                         val offer = storedUpdate.availableUpdate
@@ -150,7 +151,7 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
                             enabled = !operation.running, danger = true) { showClearDialog = true }
                     }
                 }
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
             }
         }
     }

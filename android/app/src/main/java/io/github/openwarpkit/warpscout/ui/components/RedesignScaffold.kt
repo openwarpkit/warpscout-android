@@ -2,6 +2,8 @@ package io.github.openwarpkit.warpscout.ui.components
 
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -15,17 +17,21 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.openwarpkit.warpscout.R
+
+internal val LocalNavigationOverlayHeight = staticCompositionLocalOf { 0.dp }
 
 internal fun connectedShape(first: Boolean, last: Boolean): RoundedCornerShape {
     val top = if (first) 24.dp else 5.dp
@@ -49,6 +55,9 @@ internal fun RedesignScaffold(
     Scaffold(
         modifier = modifier.nestedScroll(behavior.nestedScrollConnection),
         containerColor = background,
+        contentWindowInsets = if (LocalNavigationOverlayHeight.current > 0.dp) {
+            ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+        } else ScaffoldDefaults.contentWindowInsets,
         bottomBar = bottomBar,
         topBar = {
             LargeTopAppBar(

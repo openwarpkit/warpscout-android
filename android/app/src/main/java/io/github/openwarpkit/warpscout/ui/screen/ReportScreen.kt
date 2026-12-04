@@ -112,6 +112,7 @@ import io.github.openwarpkit.warpscout.data.TextDocument
 import io.github.openwarpkit.warpscout.data.configFileName
 import io.github.openwarpkit.warpscout.ui.AppViewModel
 import io.github.openwarpkit.warpscout.ui.components.ExpressiveSwitch
+import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
 import java.text.DateFormat
 import java.util.Date
@@ -190,7 +191,7 @@ internal enum class ScanSettingId(val label: Int) {
     ConfigurationFormat(R.string.configuration_format)
 }
 
-internal data class ScanSettingValue(val id: ScanSettingId, val value: String)
+internal data class ScanSettingValue(val id: ScanSettingId, val value: String, val copyValue: String? = null)
 
 internal data class DisplayScanSetting(val label: String, val value: String)
 
@@ -211,7 +212,6 @@ fun ReportScreen(
     val exportError by viewModel.exportError.collectAsStateWithLifecycle()
     val enabled = !operation.running
     val errorMessage = stringResource(R.string.operation_failed)
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var page by rememberSaveable(historyId) { mutableStateOf(ReportPage.Overview) }
@@ -352,7 +352,7 @@ fun ReportScreen(
     val settings = remember(item?.preset, item?.protocol, options, page) {
         if (item != null && page == ReportPage.Settings) scanSettings(item.preset, item.protocol, options) else emptyList()
     }
-    val display = settings.map { DisplayScanSetting(stringResource(it.id.label), localizedScanSettingValue(it)) }
+    val display = settings.map { displayScanSetting(it) }
     val copied = stringResource(R.string.scan_settings_copied)
     val plain by produceState<Result<TextDocument>?>(null, item, enabled, page == ReportPage.Text) {
         value = null
@@ -388,11 +388,10 @@ fun ReportScreen(
                     page == ReportPage.Table -> ReportFileActions(
                         onShare = { viewModel.shareReportImage(imageDocument()) }, onDownload = { imagePicker.launch(imageName) },
                         enabled = enabled, downloadLabel = R.string.save_report_image, shareLabel = R.string.share_report_image)
-                    page == ReportPage.Settings -> ReportActionBar(
-                        R.string.copy_scan_settings, Icons.Outlined.ContentCopy, {
-                            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title, scanSettingsCopyText(title, display)))
-                            scope.launch { snackbar.showSnackbar(copied) }
-                        }, R.string.use_scan_settings, Icons.Outlined.Check, { viewModel.applyHistoryScan(item); onUseForScan() }, enabled)
+                    page == ReportPage.Settings -> ReportSettingsActionBar(
+                        title, display, enabled, { scope.launch { snackbar.showSnackbar(copied) } },
+                        { viewModel.applyHistoryScan(item); onUseForScan() }
+                    )
                     page == ReportPage.Text -> ReportFileActions(onShare = { viewModel.shareReport(item) },
                         onDownload = { textPicker.launch("warpscout-report-$historyId.txt") }, enabled = enabled && plain?.isSuccess == true)
                 }
@@ -430,8 +429,7 @@ fun ReportScreen(
                             ) {
                                 item { GroupTitle(stringResource(R.string.scan_general)) }
                                 itemsIndexed(display) { index, row ->
-                                    GroupItem(row.label, scanSettingIcon(settings[index].id), row.value, first = index == 0,
-                                        last = index == display.lastIndex)
+                                    ReportSettingRow(settings[index], row, first = index == 0, last = index == display.lastIndex)
                                 }
                             }
                         }
@@ -449,7 +447,8 @@ fun ReportScreen(
                         }
                     }
                     else -> LazyColumn(
-                        Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp,
+                            bottom = 12.dp + LocalNavigationOverlayHeight.current),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         item {
@@ -459,7 +458,8 @@ fun ReportScreen(
                             )
                             Spacer(Modifier.height(20.dp))
                             if (best.isNotEmpty()) {
-                                HorizontalPager(state = pager, key = { index -> "${best[index].node}/${best[index].endpoint}" }, modifier = Modifier.fillMaxWidth()) { index ->
+                                HorizontalPager(state = pager, pageSpacing = 16.dp,
+                                    key = { index -> "${best[index].node}/${best[index].endpoint}" }, modifier = Modifier.fillMaxWidth()) { index ->
                                     val endpoint = best[index]
                                     BestAddressCard(endpoint, index, best.size,
                                         previous = { scope.launch { pager.animateScrollToPage((index - 1 + best.size) % best.size) } },
@@ -505,7 +505,7 @@ fun ReportScreen(
                         }
                     }
                 }
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
             }
         }
     }
@@ -588,6 +588,42 @@ internal fun localizedPreset(preset: String): String = when (preset.lowercase(Lo
 }
 
 
+@Composable
+internal fun ReportSettingsActionBar(title: String, rows: List<DisplayScanSetting>, enabled: Boolean, onCopied: () -> Unit, onApply: () -> Unit) {
+    val context = LocalContext.current
+    ReportActionBar(R.string.copy_scan_settings, Icons.Outlined.ContentCopy, {
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(title, scanSettingsCopyText(title, rows)))
+        onCopied()
+    }, R.string.use_scan_settings, Icons.Outlined.Check, onApply, enabled)
+}
+
+@Composable
+internal fun ReportSettingRow(setting: ScanSettingValue, text: DisplayScanSetting, first: Boolean, last: Boolean) {
+    val context = LocalContext.current
+    val payload = setting.copyValue
+    val compact = setting.id == ScanSettingId.AWGI1 && payload != null
+    GroupItem(
+        title = text.label, icon = scanSettingIcon(setting.id),
+        value = if (compact) compactI1(text.value) else text.value,
+        first = first, last = last, compactValue = compact,
+        trailingIcon = if (payload != null) Icons.Outlined.ContentCopy else null,
+        actionLabel = if (payload != null) stringResource(R.string.copy) else null,
+        onClick = payload?.let { fullValue ->
+            { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(text.label, fullValue)) }
+        }
+    )
+}
+
+private val i1Whitespace = Regex("\\s+")
+
+internal fun compactI1(raw: String): String {
+    val preview = raw.trim().replace(i1Whitespace, " ")
+    val length = preview.codePointCount(0, preview.length)
+    if (length <= 40) return preview
+    return preview.substring(0, preview.offsetByCodePoints(0, 20)) + "\u2026" +
+        preview.substring(preview.offsetByCodePoints(preview.length, -19))
+}
+
 private fun scanSettingIcon(id: ScanSettingId): ImageVector = when (id) {
     ScanSettingId.ScanType -> Icons.Outlined.Layers
     ScanSettingId.Protocol, ScanSettingId.InnerProtocol -> Icons.Outlined.Shield
@@ -599,6 +635,10 @@ private fun scanSettingIcon(id: ScanSettingId): ImageVector = when (id) {
     ScanSettingId.SpeedTest -> Icons.Outlined.Speed
     else -> Icons.Outlined.Tune
 }
+
+@Composable
+internal fun displayScanSetting(setting: ScanSettingValue) =
+    DisplayScanSetting(stringResource(setting.id.label), localizedScanSettingValue(setting))
 
 @Composable
 private fun localizedScanSettingValue(setting: ScanSettingValue): String = when (setting.id) {
@@ -652,7 +692,7 @@ private fun localizedScanSettingValue(setting: ScanSettingValue): String = when 
     ScanSettingId.AWGI1,
     ScanSettingId.MASQUESNI,
     ScanSettingId.MTU,
-    ScanSettingId.DNS -> if (setting.value == "default") {
+    ScanSettingId.DNS -> if (setting.value == "default" && setting.copyValue == null) {
         stringResource(R.string.setting_default)
     } else {
         setting.value
@@ -755,13 +795,14 @@ internal fun scanSettings(
             add(
                 ScanSettingValue(
                     ScanSettingId.AWGParameters,
-                    "Jc=$junkCount  Jmin=$junkMin  Jmax=$junkMax"
+                    "Jc=$junkCount  Jmin=$junkMin  Jmax=$junkMax",
+                    "Jc = $junkCount\nJmin = $junkMin\nJmax = $junkMax"
                 )
             )
             add(
                 ScanSettingValue(
                     ScanSettingId.AWGI1,
-                    options.awgI1.trim().ifBlank { "default" }
+                    options.awgI1.ifBlank { "default" }, options.awgI1.takeUnless(String::isBlank)
                 )
             )
         }
@@ -783,13 +824,10 @@ internal fun scanSettings(
         addSettingList(options.includeCountries, ScanSettingId.IncludeCountries)
         addSettingList(options.excludeNodes, ScanSettingId.ExcludeNodes)
         addSettingList(options.excludeCountries, ScanSettingId.ExcludeCountries)
-        add(
-            ScanSettingValue(
-                ScanSettingId.MTU,
-                options.mtu.takeIf { it > 0 }?.toString() ?: "default"
-            )
-        )
-        add(ScanSettingValue(ScanSettingId.DNS, options.dns.joinToString(", ").ifBlank { "default" }))
+        val mtu = options.mtu.takeIf { it > 0 }?.toString()
+        add(ScanSettingValue(ScanSettingId.MTU, mtu ?: "default", mtu))
+        val dns = options.dns.filter(String::isNotBlank).joinToString(", ").ifEmpty { null }
+        add(ScanSettingValue(ScanSettingId.DNS, dns ?: "default", dns))
         options.configurationFormat.trim().takeIf(String::isNotEmpty)?.let {
             add(ScanSettingValue(ScanSettingId.ConfigurationFormat, it))
         }
@@ -804,9 +842,9 @@ private fun MutableList<ScanSettingValue>.addSettingList(values: List<String>, i
 
 internal fun scanSettingsCopyText(title: String, settings: List<DisplayScanSetting>): String =
     buildString {
-        appendLine(title)
-        settings.forEach { appendLine("${it.label}: ${it.value}") }
-    }.trimEnd()
+        append(title)
+        settings.forEach { append("\n${it.label}: ${it.value}") }
+    }
 
 @Composable
 private fun BestAddressCard(

@@ -50,6 +50,7 @@ import io.github.openwarpkit.warpscout.core.isAwgProtocol
 import io.github.openwarpkit.warpscout.core.resolveScanOptions
 import io.github.openwarpkit.warpscout.core.tunnelProtocols
 import io.github.openwarpkit.warpscout.ui.AppViewModel
+import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
 import org.json.JSONArray
 import org.json.JSONObject
@@ -243,7 +244,7 @@ fun ScanScreen(
     key(page) {
         RedesignScaffold(title = stringResource(page.title), onBack = onBack) { padding ->
             Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = LocalNavigationOverlayHeight.current)
                     .padding(horizontal = 20.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

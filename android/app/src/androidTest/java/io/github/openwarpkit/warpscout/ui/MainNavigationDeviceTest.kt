@@ -3,6 +3,16 @@ package io.github.openwarpkit.warpscout.ui
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,6 +25,7 @@ import io.github.openwarpkit.warpscout.MainActivity
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.ui.theme.WarpScoutTheme
 import org.junit.BeforeClass
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -54,5 +65,26 @@ class MainNavigationDeviceTest {
         settingsTab.assertDoesNotExist()
         icon(R.string.navigate_up).performClick()
         settingsTab.assertIsDisplayed()
+    }
+
+    @Test fun settingsScrollBehindFloatingTabsAndLastActionClearsThem() {
+        compose.runOnUiThread {
+            val activity = compose.activity
+            val viewModel = ViewModelProvider(activity)[AppViewModel::class.java]
+            activity.setContent {
+                WarpScoutTheme(dynamicColor = false) {
+                    Box(Modifier.fillMaxWidth().height(480.dp)) { MainNavigation(viewModel) }
+                }
+            }
+        }
+        val tab = compose.onNodeWithContentDescription(compose.activity.getString(R.string.nav_settings))
+        tab.performClick()
+        val lastLabel = compose.activity.getString(R.string.clear_app_data)
+        val list = compose.onNode(hasScrollAction() and hasAnyDescendant(hasText(lastLabel)))
+        val bar = tab.fetchSemanticsNode().boundsInRoot
+        assertTrue(list.fetchSemanticsNode().boundsInRoot.bottom > bar.bottom)
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
+        val lastRow = compose.onNodeWithText(lastLabel).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(lastRow.bottom <= bar.top)
     }
 }

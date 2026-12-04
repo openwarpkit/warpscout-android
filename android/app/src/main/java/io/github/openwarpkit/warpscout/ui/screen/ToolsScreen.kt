@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
+import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -195,7 +196,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
             Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
                 Column(Modifier.fillMaxSize()) {
 
-                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(bottom = LocalNavigationOverlayHeight.current)
                         .padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (selected == null) {
                             GroupTitle(stringResource(R.string.secondary_general))
@@ -253,7 +254,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
                     }
 
                 }
-                SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+                SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
             }
         }
     }
@@ -342,7 +343,7 @@ private fun LastSearchPanel(
                     }
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
         }
     }
 }

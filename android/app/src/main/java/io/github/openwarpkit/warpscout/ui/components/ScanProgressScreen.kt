@@ -49,7 +49,7 @@ internal fun ScanProgressScreen(
     }
     RedesignScaffold(stringResource(R.string.nav_scan), onBack) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = LocalNavigationOverlayHeight.current).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(stringResource(R.string.progress), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

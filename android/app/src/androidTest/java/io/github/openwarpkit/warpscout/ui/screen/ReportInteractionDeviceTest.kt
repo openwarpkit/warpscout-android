@@ -1,6 +1,17 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHasClickAction
+import io.github.openwarpkit.warpscout.core.CoreBridge
+import io.github.openwarpkit.warpscout.core.parseStoredScanOptions
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertTrue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -96,6 +107,82 @@ class ReportInteractionDeviceTest {
         compose.onNodeWithText(endpoint.endpoint).performClick()
         compose.runOnIdle { assertEquals(endpoint, picked) }
     }
+
+    @Test
+    fun savedI1AndNetworkParametersCopyFullValuesInRtl() {
+        val generated = CoreBridge().generateI1("example.org")
+        assertTrue(generated.length > 40)
+        val rawI1 = "  \n$generated\t "
+        val saved = JSONObject()
+            .put("protocol", "awg")
+            .put("awgI1", rawI1)
+            .put("awgJunkCount", 11).put("awgJunkMin", 51).put("awgJunkMax", 202)
+            .put("mtu", 1376)
+            .put("dns", JSONArray(listOf("192.0.2.53", "2001:db8::53", "198.51.100.53")))
+            .toString()
+        val rows = scanSettings("standard", "awg", parseStoredScanOptions(saved)).filter {
+            it.id in setOf(ScanSettingId.AWGParameters, ScanSettingId.AWGI1, ScanSettingId.MTU, ScanSettingId.DNS)
+        }
+        compose.setContent {
+            context = LocalContext.current
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                WarpScoutTheme(dynamicColor = false) {
+                    val display = rows.map { displayScanSetting(it) }
+                    Column {
+                        rows.forEachIndexed { index, setting ->
+                            ReportSettingRow(setting, display[index], index == 0, index == rows.lastIndex)
+                        }
+                        ReportSettingsActionBar(context.getString(R.string.scan_settings), display, true, {}, {})
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText(generated.take(20) + "\u2026" + generated.takeLast(19)).assertIsDisplayed()
+        for ((label, expected) in listOf(
+            R.string.awg_i1 to rawI1,
+            R.string.awg_parameters to "Jc = 11\nJmin = 51\nJmax = 202",
+            R.string.mtu to "1376",
+            R.string.dns to "192.0.2.53, 2001:db8::53, 198.51.100.53"
+        )) {
+            compose.onNodeWithText(context.getString(label)).assertHasClickAction().performClick()
+            compose.runOnIdle { assertEquals(expected, clipboardText()) }
+        }
+        compose.onNodeWithContentDescription(context.getString(R.string.copy_scan_settings)).performClick()
+        compose.runOnIdle {
+            assertEquals(
+                listOf(context.getString(R.string.scan_settings),
+                    context.getString(R.string.awg_parameters) + ": Jc=11  Jmin=51  Jmax=202",
+                    context.getString(R.string.awg_i1) + ": " + rawI1,
+                    context.getString(R.string.mtu) + ": 1376",
+                    context.getString(R.string.dns) + ": 192.0.2.53, 2001:db8::53, 198.51.100.53"
+                ).joinToString("\n"), clipboardText()
+            )
+        }
+    }
+
+    @Test
+    fun implicitMtuDnsAndI1HaveNoCopyAction() {
+        val rows = scanSettings("standard", "awg", parseStoredScanOptions("{}")).filter {
+            it.id in setOf(ScanSettingId.MTU, ScanSettingId.DNS, ScanSettingId.AWGI1)
+        }
+        compose.setContent {
+            context = LocalContext.current
+            WarpScoutTheme(dynamicColor = false) {
+                Column {
+                    rows.forEachIndexed { i, setting ->
+                        ReportSettingRow(setting, displayScanSetting(setting), i == 0, i == rows.lastIndex)
+                    }
+                }
+            }
+        }
+        for (setting in rows) {
+            compose.onNodeWithText(context.getString(setting.id.label)).assertHasNoClickAction()
+        }
+        compose.onAllNodesWithText(context.getString(R.string.setting_default)).assertCountEquals(3)
+    }
+
+    private fun clipboardText() = context.getSystemService(ClipboardManager::class.java)
+        .primaryClip?.getItemAt(0)?.text?.toString()
 
     private fun assertVisiblePage(counter: String, address: String) {
         compose.waitForIdle()

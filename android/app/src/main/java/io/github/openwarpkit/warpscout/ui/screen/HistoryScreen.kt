@@ -41,6 +41,7 @@ import io.github.openwarpkit.warpscout.data.HistoryEntity
 import io.github.openwarpkit.warpscout.ui.AppViewModel
 import io.github.openwarpkit.warpscout.ui.HistoryFocusRequest
 import io.github.openwarpkit.warpscout.ui.HistoryFocusResolution
+import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
 import io.github.openwarpkit.warpscout.ui.components.RowLeadingIcon
 import io.github.openwarpkit.warpscout.ui.components.connectedShape
@@ -103,7 +104,7 @@ fun HistoryScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(24.dp),
+                    .padding(bottom = LocalNavigationOverlayHeight.current).padding(24.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -124,7 +125,7 @@ fun HistoryScreen(
                     start = 20.dp,
                     top = 12.dp,
                     end = 20.dp,
-                    bottom = 24.dp
+                    bottom = 24.dp + LocalNavigationOverlayHeight.current
                 ),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {

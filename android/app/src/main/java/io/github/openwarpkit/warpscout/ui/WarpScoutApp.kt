@@ -11,7 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,10 +36,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -68,6 +69,7 @@ import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.OperationState
 import io.github.openwarpkit.warpscout.data.UpdateDownloadState
 import io.github.openwarpkit.warpscout.ui.components.ScanProgressScreen
+import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
 import io.github.openwarpkit.warpscout.ui.screen.AboutScreen
 import io.github.openwarpkit.warpscout.ui.screen.ConfigScreen
 import io.github.openwarpkit.warpscout.ui.screen.HistoryScreen
@@ -203,16 +205,12 @@ internal fun MainNavigation(viewModel: AppViewModel) {
         val wide = maxWidth >= 720.dp
         val detailOpen = entry?.savedStateHandle?.getStateFlow(DETAIL_OPEN, false)?.collectAsStateWithLifecycle()?.value == true
         val showBar = !detailOpen && (destinations.any { it.route == route } || route == "scan-progress" || route == REPORT_ROUTE)
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (!wide && showBar) {
-                    CompactNavigation(primaryRouteFor(route), operation, navigate, startOrStop)
-                }
-            }
-        ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+        val floating = !wide && showBar
+        val bottomSpace = if (floating) {
+            CompactBarHeight + CompactBarVerticalMargin * 2 + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        } else 0.dp
+        CompositionLocalProvider(LocalNavigationOverlayHeight provides bottomSpace) {
+            Row(Modifier.fillMaxSize()) {
                 if (wide && showBar) {
                     NavigationRail(header = { ScanControl(operation, startOrStop) }) {
                         destinations.forEach { destination ->
@@ -228,6 +226,9 @@ internal fun MainNavigation(viewModel: AppViewModel) {
                 AppNavHost(viewModel, navController, registerScanAction)
             }
         }
+        if (floating) {
+            CompactNavigation(primaryRouteFor(route), operation, navigate, startOrStop, Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
 
@@ -236,16 +237,17 @@ private fun CompactNavigation(
     selectedRoute: String?,
     operation: OperationState,
     navigate: (String) -> Unit,
-    startOrStop: () -> Unit
+    startOrStop: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 6.dp),
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = CompactBarVerticalMargin),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
-            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp).selectableGroup(),
+            Modifier.fillMaxWidth().height(CompactBarHeight).padding(horizontal = 6.dp).selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
@@ -377,6 +379,8 @@ private fun AppNavHost(
 }
 
 private const val DETAIL_OPEN = "detailOpen"
+private val CompactBarHeight = 60.dp
+private val CompactBarVerticalMargin = 6.dp
 private const val REPORT_ROUTE = "report/{historyId}"
 
 @Composable
