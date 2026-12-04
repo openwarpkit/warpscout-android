@@ -325,11 +325,11 @@ fun ScanScreen(
                             }
                             if (awg) ScanGroup(first = !masque, last = false) {
                                 ScanRow(stringResource(R.string.awg_parameters), "Jc · Jmin · Jmax · I1",
-                                    Icons.Outlined.Shield, { page = ScanPage.Awg })
+                                    Icons.Outlined.Shield, { page = ScanPage.Awg }, tonalIcon = false)
                             }
                             ScanGroup(first = !masque && !awg) {
                                 ScanRow(stringResource(R.string.expert_mode), "MTU · DNS",
-                                    Icons.Outlined.Settings, { page = ScanPage.Advanced })
+                                    Icons.Outlined.Settings, { page = ScanPage.Advanced }, tonalIcon = false)
                             }
                         }
                     }

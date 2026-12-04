@@ -13,7 +13,7 @@
     <string name="private_key">Private key</string>
     <string name="duplicate_account">This account has already been added.</string>
     <string name="check_telegram">Check Telegram availability</string>
-    <string name="check_telegram_description">Each working endpoint is checked against five Telegram data centers. The table shows Yes if all five respond.</string>
+    <string name="check_telegram_description">Checks access to all five data centers.</string>
     <string name="telegram_yes">Yes</string>
     <string name="telegram_no">No</string>
     <string name="profile_default_name" translatable="false">Account %1$d</string>
@@ -95,7 +95,7 @@
     <string name="best_by_ping">Ping</string>
     <string name="best_by_speed">Speed</string>
     <string name="best_by_speed_notice">Speed ranking runs the speed test automatically for endpoint candidates selected by subnet and node.</string>
-    <string name="speed_test_selection_notice">Speed is measured for the best endpoints selected by subnet and node. Duplicate endpoints are measured once.</string>
+    <string name="speed_test_selection_notice">Measures speed on the best endpoints.</string>
     <string name="warp_in_warp">WARP-in-WARP</string>
     <string name="through_endpoint">Outer endpoint</string>
     <string name="inner_wg">Inner WG</string>

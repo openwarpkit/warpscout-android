@@ -13,7 +13,7 @@
     <string name="private_key">Приватный ключ</string>
     <string name="duplicate_account">Этот аккаунт уже добавлен.</string>
     <string name="check_telegram">Проверять Telegram</string>
-    <string name="check_telegram_description">Для каждого рабочего адреса проверяются пять дата-центров Telegram. В таблице появится «Да», если ответят все пять.</string>
+    <string name="check_telegram_description">Проверяет доступ ко всем пяти дата-центрам.</string>
     <string name="telegram_yes">Да</string>
     <string name="telegram_no">Нет</string>
     <string name="app_name">WarpScout</string>
@@ -93,7 +93,7 @@
     <string name="best_by_ping">Пингу</string>
     <string name="best_by_speed">Скорости</string>
     <string name="best_by_speed_notice">Выбор по скорости автоматически запускает замер для кандидатов, отобранных по подсетям и узлам.</string>
-    <string name="speed_test_selection_notice">Скорость измеряется для лучших адресов, выбранных по подсетям и узлам. Дубли проверяются один раз.</string>
+    <string name="speed_test_selection_notice">Измеряет скорость лучших адресов.</string>
     <string name="warp_in_warp">WARP-in-WARP</string>
     <string name="through_endpoint">Внешний адрес</string>
     <string name="inner_wg">Внутренний WG</string>

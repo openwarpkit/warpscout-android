@@ -57,10 +57,13 @@ class SecondaryPagesDeviceTest {
             compose.activity.setContent { MaterialTheme { AboutScreen(vm, {}) } }
         }
         compose.onNodeWithText("llimonix").assertExists()
+        text(R.string.credits).assertDoesNotExist()
         text(R.string.project_dependencies).performScrollTo().performClick()
         compose.onNodeWithText("THIRD_PARTY_NOTICES.md").assertExists()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Dagger and Hilt"))
         compose.onNodeWithText("Dagger and Hilt").assertExists()
         compose.onNodeWithText("Google • Apache License 2.0").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("nellimonix/base-relay"))
+        compose.onNodeWithText(compose.activity.getString(R.string.credit_relay)).assertExists()
     }
 }

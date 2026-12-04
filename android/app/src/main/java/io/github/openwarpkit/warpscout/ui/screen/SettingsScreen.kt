@@ -118,7 +118,7 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
                         }
                         GroupTitle(stringResource(R.string.android_version))
                         GroupItem(stringResource(R.string.android_version), Icons.Outlined.VerifiedUser,
-                            io.github.openwarpkit.warpscout.BuildConfig.VERSION_NAME, first = true, destination = true, onClick = onAbout)
+                            io.github.openwarpkit.warpscout.BuildConfig.VERSION_NAME, first = true, onClick = onAbout)
                         GroupItem(stringResource(R.string.check_updates), Icons.Outlined.Refresh, status,
                             last = offer == null, enabled = !updateChecking && updateDownloadState is UpdateDownloadState.Idle,
                             busy = updateChecking, valueError = !updateChecking && error != null, onClick = viewModel::checkUpdates)
@@ -144,8 +144,8 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
                         GroupItem(stringResource(R.string.dynamic_color), Icons.Outlined.Palette,
                             checked = settings.dynamicColor) { viewModel.setDynamicColor(!settings.dynamicColor) }
                         LanguageSelector()
-                        GroupItem(stringResource(R.string.android_updates), Icons.Outlined.SystemUpdate, destination = true) { showUpdates = true }
-                        GroupItem(stringResource(R.string.about), Icons.Outlined.Info, destination = true) { onAbout() }
+                        GroupItem(stringResource(R.string.android_updates), Icons.Outlined.SystemUpdate) { showUpdates = true }
+                        GroupItem(stringResource(R.string.about), Icons.Outlined.Info) { onAbout() }
                         GroupItem(stringResource(R.string.clear_app_data), Icons.Outlined.DeleteForever, last = true,
                             enabled = !operation.running, danger = true) { showClearDialog = true }
                     }

@@ -80,6 +80,7 @@ internal fun ScanRow(
     onClick: () -> Unit,
     enabled: Boolean = true,
     isChoice: Boolean = false,
+    tonalIcon: Boolean = !isChoice,
     iconTint: Color = MaterialTheme.colorScheme.primary,
     iconContainer: Color = MaterialTheme.colorScheme.primaryContainer
 ) {
@@ -91,9 +92,9 @@ internal fun ScanRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        RowLeadingIcon(icon, tonal = !isChoice, tint = when {
+        RowLeadingIcon(icon, tonal = tonalIcon, tint = when {
             !enabled -> foreground
-            isChoice -> colors.onSurfaceVariant
+            !tonalIcon -> colors.onSurfaceVariant
             else -> iconTint
         }, containerColor = iconContainer)
         Column(Modifier.weight(1f)) {
