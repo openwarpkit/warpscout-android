@@ -29,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,25 +46,37 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.data.ConfigDocument
+import io.github.openwarpkit.warpscout.data.AMNEZIA_VPN_FORMAT
 import io.github.openwarpkit.warpscout.ui.AppViewModel
+import io.github.openwarpkit.warpscout.ui.integration.copyAmneziaKey
+import io.github.openwarpkit.warpscout.ui.integration.openInAmneziaVpn
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 internal object CreateConfigFile : ActivityResultContract<String, Uri?>() {
     private val plain = ActivityResultContracts.CreateDocument("text/plain")
     private val json = ActivityResultContracts.CreateDocument("application/json")
+    private val vpn = ActivityResultContracts.CreateDocument("application/octet-stream")
 
     override fun createIntent(context: Context, input: String): Intent =
-        (if (input.endsWith(".json")) json else plain).createIntent(context, input)
+        when (input.substringAfterLast('.')) {
+            "json" -> json
+            "vpn" -> vpn
+            else -> plain
+        }.createIntent(context, input)
 
     override fun parseResult(resultCode: Int, intent: Intent?): Uri? = plain.parseResult(resultCode, intent)
 }
@@ -93,9 +107,16 @@ fun ConfigScreen(
     val exportError by viewModel.exportError.collectAsStateWithLifecycle()
     val message = stringResource(R.string.config_unavailable)
     val createDocument = rememberLauncherForActivityResult(CreateConfigFile) { uri ->
-        if (uri != null) viewModel.saveReportConfig(historyId, format, endpoint, uri, message)
+        if (uri != null) {
+            if (document != null) viewModel.saveConfig(document, uri)
+            else viewModel.saveReportConfig(historyId, format, endpoint, uri, message)
+        }
     }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val openFailure = stringResource(R.string.amneziavpn_open_failed)
+    val isAmneziaVpn = format == AMNEZIA_VPN_FORMAT
     LaunchedEffect(exportError) {
         exportError?.let {
             snackbar.showSnackbar(it)
@@ -104,7 +125,19 @@ fun ConfigScreen(
     }
     RedesignScaffold(stringResource(configTitleResource(format)), onBack = onBack, bottomBar = {
         if (document != null) {
-            ReportFileActions(onShare = { viewModel.shareConfig(document) }, onDownload = { createDocument.launch(document.fileName) })
+            if (isAmneziaVpn) {
+                AmneziaConfigActions(
+                    onCopy = { copyAmneziaKey(context, document.content) },
+                    onDownload = { createDocument.launch(document.fileName) },
+                    onOpen = {
+                        if (!openInAmneziaVpn(context, document.content)) {
+                            scope.launch { snackbar.showSnackbar(openFailure) }
+                        }
+                    }
+                )
+            } else {
+                ReportFileActions(onShare = { viewModel.shareConfig(document) }, onDownload = { createDocument.launch(document.fileName) })
+            }
         }
     }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -117,7 +150,7 @@ fun ConfigScreen(
                     Text(stringResource(R.string.loading_config))
                 }
                 document == null -> Text(
-                    result?.exceptionOrNull()?.message ?: message,
+                    if (isAmneziaVpn) message else result?.exceptionOrNull()?.message ?: message,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp),
                     textAlign = TextAlign.Center
                 )
@@ -137,8 +170,14 @@ fun ConfigScreen(
                                     Icon(Icons.Outlined.Description, null, tint = MaterialTheme.colorScheme.primary)
                                     Text(document.fileName, style = MaterialTheme.typography.titleMedium)
                                 }
-                                SelectionContainer {
-                                    Text(document.content, Modifier.horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+                                if (isAmneziaVpn) {
+                                    endpoint?.let { Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleSmall) }
+                                    Text(document.content, fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                } else {
+                                    SelectionContainer {
+                                        Text(document.content, Modifier.horizontalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+                                    }
                                 }
                             }
                         }
@@ -146,6 +185,33 @@ fun ConfigScreen(
                 }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+@Composable
+internal fun AmneziaConfigActions(onCopy: () -> Unit, onDownload: () -> Unit, onOpen: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.navigationBarsPadding()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onCopy, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
+                        Icon(Icons.Outlined.ContentCopy, null, Modifier.size(20.dp))
+                        Text(stringResource(R.string.copy), Modifier.padding(start = 8.dp), textAlign = TextAlign.Center)
+                    }
+                    OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
+                        Icon(Icons.Outlined.Download, null, Modifier.size(20.dp))
+                        Text(stringResource(R.string.download), Modifier.padding(start = 8.dp), textAlign = TextAlign.Center)
+                    }
+                }
+                Button(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(20.dp))
+                    Text(stringResource(R.string.open_in_amneziavpn), Modifier.padding(start = 8.dp), textAlign = TextAlign.Center)
+                }
+            }
         }
     }
 }
@@ -189,6 +255,7 @@ internal fun ReportActionBar(
 }
 
 internal fun configTitleResource(format: String): Int = when (format) {
+    AMNEZIA_VPN_FORMAT -> R.string.amneziavpn_config
     "wireguard" -> R.string.wireguard_config
     "amneziawg" -> R.string.amneziawg_config
     "usque" -> R.string.usque_config

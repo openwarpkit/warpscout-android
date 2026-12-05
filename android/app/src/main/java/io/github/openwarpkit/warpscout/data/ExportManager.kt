@@ -6,7 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.CoreBridge
+import io.github.openwarpkit.warpscout.core.parseStoredScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -94,11 +96,27 @@ class ExportManager @Inject constructor(
         val endpoint = selectExportEndpoint(report, item.bestEndpoint, selectedEndpoint) ?: error("Working endpoint is unavailable")
         val options = JSONObject(item.optionsJson.ifBlank { "{}" })
         val account = accountStore.forHistory(options.optInt("profileNumber", 1)) ?: error("WARP account is unavailable")
+        val amnezia = format == AMNEZIA_VPN_FORMAT
+        val protocol = options.optString("protocol").ifBlank { item.protocol }.lowercase()
+        val nativeFormat = if (amnezia) {
+            require(supportsAmneziaVpn(item.protocol, parseStoredScanOptions(item.optionsJson))) {
+                context.getString(R.string.config_unavailable)
+            }
+            options.put("protocol", protocol)
+            if (protocol == "wg") "wireguard" else "amneziawg"
+        } else format
         val payload = JSONObject()
             .put("endpoint", endpoint)
             .put("options", options)
-            .put("format", format)
-        val content = render("render-config", account, payload)
+            .put("format", nativeFormat)
+        val native = render("render-config", account, payload)
+        val content = if (amnezia) {
+            try {
+                encodeAmneziaVpn(native, isAwg = protocol != "wg")
+            } catch (error: Exception) {
+                throw IllegalArgumentException(context.getString(R.string.config_unavailable), error)
+            }
+        } else native
         ConfigDocument(
             historyId = item.id,
             format = format,
@@ -205,6 +223,7 @@ internal fun selectExportEndpoint(report: JSONObject, preferred: String?, select
 
 internal fun configFileName(historyId: Long, format: String): String {
     val extension = when (format) {
+        AMNEZIA_VPN_FORMAT -> "vpn"
         "mihomo" -> "yaml"
         "usque" -> "json"
         else -> "conf"

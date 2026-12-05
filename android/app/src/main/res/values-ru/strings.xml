@@ -176,6 +176,9 @@
     <string name="plain_report">Текстовый отчёт</string>
     <string name="wireguard_config">Конфигурация WireGuard</string>
     <string name="amneziawg_config">Конфигурация AmneziaWG</string>
+    <string name="amneziavpn_config">Конфигурация AmneziaVPN</string>
+    <string name="open_in_amneziavpn">Открыть в AmneziaVPN</string>
+    <string name="amneziavpn_open_failed">Не удалось открыть AmneziaVPN. Скопируйте ключ или сохраните файл .vpn.</string>
     <string name="usque_config">Конфигурация MASQUE/usque</string>
     <string name="mihomo_config">Конфигурация Mihomo</string>
     <string name="no_results">Нет доступных результатов сканирования.</string>

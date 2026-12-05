@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.openwarpkit.warpscout.core.CoreBridge
 import java.io.File
+import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -26,11 +27,12 @@ class ConfigExportSelectionDeviceTest {
         }
         try {
             val store = AccountStore(context)
+            fun key(seed: Int) = Base64.getEncoder().encodeToString(ByteArray(32) { (it + seed).toByte() })
             fun account(id: String) = JSONObject()
                 .put("id", id)
                 .put("token", "test-token")
-                .put("private_key", "$id-private")
-                .put("peer_public_key", "test-public")
+                .put("private_key", key(if (id == "original") 1 else 2))
+                .put("peer_public_key", key(3))
                 .put("ipv4", "192.0.2.9")
                 .put("ipv6", "2001:db8::9")
                 .toString()
@@ -50,14 +52,30 @@ class ConfigExportSelectionDeviceTest {
             )
             val selected = exports.renderConfig(item, "wireguard", "192.0.2.2:443")
             assertTrue(selected.content.contains("Endpoint = 192.0.2.2:443"))
-            assertTrue(selected.content.contains("PrivateKey = original-private"))
-            assertFalse(selected.content.contains("second-private"))
+            assertTrue(selected.content.contains("PrivateKey = ${key(1)}"))
+            assertFalse(selected.content.contains(key(2)))
             val file = File(directory, selected.fileName)
             exports.saveConfig(selected, Uri.fromFile(file))
             assertEquals(selected.content, file.readText())
             assertTrue(exports.renderConfig(item, "wireguard").content.contains("Endpoint = 192.0.2.1:2408"))
             assertTrue(runCatching { exports.renderConfig(item, "wireguard", "192.0.2.3:2408") }.isFailure)
             assertTrue(runCatching { exports.renderConfig(item, "wireguard", "192.0.2.4:2408") }.isFailure)
+            val access = exports.renderConfig(item, AMNEZIA_VPN_FORMAT, "192.0.2.2:443")
+            assertEquals("warpscout-amneziavpn-21.vpn", access.fileName)
+            val output = File(directory, access.fileName)
+            exports.saveConfig(access, Uri.fromFile(output))
+            assertEquals(access.content, output.readText())
+            val server = decodeAmneziaFixture(output.readText())
+            assertEquals("amnezia-wireguard", server.getString("defaultContainer"))
+            val protocol = server.getJSONArray("containers").getJSONObject(0).getJSONObject("wireguard")
+            val client = JSONObject(protocol.getString("last_config"))
+            assertEquals("192.0.2.2", client.getString("hostName"))
+            assertEquals(443, client.getInt("port"))
+            assertEquals(key(1), client.getString("client_priv_key"))
+            assertEquals(key(3), client.getString("server_pub_key"))
+            assertEquals(selected.content, client.getString("config"))
+            assertFalse(client.has("Jc"))
+            assertTrue(runCatching { exports.renderConfig(item, AMNEZIA_VPN_FORMAT, "192.0.2.3:2408") }.isFailure)
         } finally {
             directory.deleteRecursively()
         }

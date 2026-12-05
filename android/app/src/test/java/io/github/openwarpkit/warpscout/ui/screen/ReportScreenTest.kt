@@ -6,6 +6,18 @@ import org.junit.Test
 
 class ReportScreenTest {
     @Test
+    fun offersAmneziaVpnAlongsideNativeAndMihomoOnlyForCompatibleScans() {
+        for (protocol in listOf("wg", "awg", "awg31")) {
+            val options = StoredScanOptions(protocol = protocol)
+            assertEquals(listOf(if (protocol == "wg") "wireguard" else "amneziawg", "mihomo", "amneziavpn"),
+                reportConfigFormats(protocol, options))
+            assertEquals(listOf(nativeConfigFormat(protocol, options), "mihomo"),
+                reportConfigFormats(protocol, options.copy(throughEndpoint = "192.0.2.1:2408", innerProtocol = "wg")))
+        }
+        assertEquals(listOf("usque", "mihomo"), reportConfigFormats("masque-h2", StoredScanOptions()))
+    }
+
+    @Test
     fun offersAmneziaConfigWhenOnlyTheInnerTunnelUsesAwg31() {
         val nested = StoredScanOptions(protocol = "wg", throughEndpoint = "192.0.2.1:2408", innerProtocol = "awg31")
         assertEquals("amneziawg", nativeConfigFormat("wg", nested))

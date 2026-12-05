@@ -178,6 +178,9 @@
     <string name="plain_report">Plain report</string>
     <string name="wireguard_config">WireGuard config</string>
     <string name="amneziawg_config">AmneziaWG config</string>
+    <string name="amneziavpn_config">AmneziaVPN config</string>
+    <string name="open_in_amneziavpn">Open in AmneziaVPN</string>
+    <string name="amneziavpn_open_failed">Couldn’t open AmneziaVPN. Copy the key or save the .vpn file.</string>
     <string name="usque_config">MASQUE/usque config</string>
     <string name="mihomo_config">Mihomo config</string>
     <string name="no_results">No scan results available.</string>

@@ -110,6 +110,8 @@ import io.github.openwarpkit.warpscout.data.ReportImageRow
 import io.github.openwarpkit.warpscout.data.ReportImageRowStyle
 import io.github.openwarpkit.warpscout.data.TextDocument
 import io.github.openwarpkit.warpscout.data.configFileName
+import io.github.openwarpkit.warpscout.data.AMNEZIA_VPN_FORMAT
+import io.github.openwarpkit.warpscout.data.supportsAmneziaVpn
 import io.github.openwarpkit.warpscout.ui.AppViewModel
 import io.github.openwarpkit.warpscout.ui.components.ExpressiveSwitch
 import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
@@ -250,7 +252,7 @@ fun ReportScreen(
     val pager = rememberPagerState(pageCount = { best.size })
     val selected = best.getOrNull(pager.currentPage)
     val formats = remember(item?.protocol, options) {
-        listOfNotNull(nativeConfigFormat(item?.protocol.orEmpty(), options), "mihomo").distinct()
+        reportConfigFormats(item?.protocol.orEmpty(), options)
     }
     var chosenFormat by rememberSaveable(historyId) { mutableStateOf<String?>(null) }
     val format = chosenFormat?.takeIf(formats::contains) ?: formats.first()
@@ -717,6 +719,12 @@ internal fun nativeConfigFormat(reportProtocol: String, options: StoredScanOptio
     }
 }
 
+internal fun reportConfigFormats(reportProtocol: String, options: StoredScanOptions): List<String> = buildList {
+    nativeConfigFormat(reportProtocol, options)?.let(::add)
+    add("mihomo")
+    if (supportsAmneziaVpn(reportProtocol, options)) add(AMNEZIA_VPN_FORMAT)
+}
+
 internal fun scanSettings(
     preset: String,
     reportProtocol: String,
@@ -920,6 +928,7 @@ internal fun ConfigSplitButton(format: String, enabled: Boolean, download: () ->
             "amneziawg" -> "AmneziaWG"
             "wireguard" -> "WireGuard"
             "usque" -> "usque"
+            AMNEZIA_VPN_FORMAT -> "AmneziaVPN"
             else -> "Mihomo"
         }
         val extension = configFileName(0, format).substringAfterLast('.')
