@@ -536,16 +536,28 @@ func runScan(ctx context.Context, opts options, run protoRun, ips []netip.Addr, 
 	label := fmt.Sprintf("Phase 2: verifying tunnels (proto=%s)", run.name)
 	emit(barBeginMsg{label: label, total: len(targets)})
 	work := func(tn tunnel, i int) {
-		defer emit(probedMsg{})
+		if ctx.Err() != nil {
+			return
+		}
 		ip := targets[i].ip
-		r := endpointResult{ip: ip}
-		if t, endpoint, ok, rtt, loss, torn := tunnelProbe(ctx, tn, targets[i], timeout, pings, opts.wantMeta); ok {
+		t, endpoint, ok, rtt, loss, torn := tunnelProbe(ctx, tn, targets[i], timeout, pings, opts.wantMeta)
+		if ctx.Err() != nil {
+			return
+		}
+		r := endpointResult{ip: ip, endpoint: ip.String()}
+		if targets[i].port != 0 || len(tn.ports()) == 1 {
+			r.endpoint = endpoint
+		}
+		if ok {
 			r.exit, r.endpoint, r.ok, r.durable = t, endpoint, true, true
 			if pings > 0 {
 				r.tunPing, r.loss, r.measured, r.durable = rtt, loss, true, !torn
 			}
 			if opts.checkTelegram && r.durable && ctx.Err() == nil {
-				r.telegram = new(telegramAvailable(ctx, timeout, tn.stack().tnet.DialContext))
+				available := telegramAvailable(ctx, timeout, tn.stack().tnet.DialContext)
+				if ctx.Err() == nil {
+					r.telegram = &available
+				}
 			}
 			// Host ICMP measures the direct path, which a nested run does not take;
 			// from inside the outer tunnel the same echo walks the real one.
@@ -563,13 +575,18 @@ func runScan(ctx context.Context, opts options, run protoRun, ips []netip.Addr, 
 			emit(found)
 		}
 		results[i] = r
+		emit(probedMsg{})
 	}
 	if err := runTunnelPool(opts.tunnelParallel, run, len(targets), work); err != nil {
 		emit(stepMsg{fail: true, summary: err.Error()})
 		return phaseResult{}, err
 	}
+	ph := phaseResult{run, results}
+	if err := ctx.Err(); err != nil {
+		return ph, err
+	}
 	emit(barEndMsg{label: label, summary: "done"})
 
 	emit(doneMsg{})
-	return phaseResult{run, results}, nil
+	return ph, nil
 }

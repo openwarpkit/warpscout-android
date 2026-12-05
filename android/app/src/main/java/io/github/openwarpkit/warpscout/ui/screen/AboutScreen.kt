@@ -6,10 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -19,13 +17,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.openwarpkit.warpscout.BuildConfig
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.ui.AppViewModel
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
+import io.github.openwarpkit.warpscout.ui.components.WarpScoutLogo
 import kotlinx.coroutines.launch
 
 private data class CreditLink(val label: String, val url: String, val description: Int)
@@ -98,16 +96,14 @@ fun AboutScreen(viewModel: AppViewModel, onBack: () -> Unit) {
                         Spacer(Modifier.height(20.dp))
                         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                                Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                                    Image(painterResource(R.drawable.warpscout_cloud), null, Modifier.size(74.dp))
-                                }
-                            }
+                            WarpScoutLogo(width = 144.dp)
                             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
                             Text("Android · ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         GroupTitle(stringResource(R.string.credit_project))
-                        GroupItem(stringResource(R.string.project_author), Icons.Outlined.Person, "llimonix", first = true)
+                        GroupItem(stringResource(R.string.project_author), Icons.Outlined.Person, "llimonix", first = true) {
+                            openUrl(context, "https://github.com/nellimonix")
+                        }
                         GroupItem(stringResource(R.string.link_channel), Icons.Outlined.Send, "Telegram", drawable = R.drawable.ic_telegram_outline) {
                             openUrl(context, "https://t.me/+Yr77WgKrgu01Y2Ni")
                         }

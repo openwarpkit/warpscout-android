@@ -9,6 +9,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
+import io.github.openwarpkit.warpscout.ui.components.IconTone
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -200,9 +201,9 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
                         .padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (selected == null) {
                             GroupTitle(stringResource(R.string.secondary_general))
-                            GroupItem(stringResource(R.string.find_junk), Icons.Outlined.Layers, "AWG · I1", first = true, destination = true) { tool = "find-junk" }
-                            GroupItem(stringResource(R.string.find_sni), Icons.Outlined.Public, "MASQUE H3 / H2", destination = true) { tool = "find-sni" }
-                            GroupItem(stringResource(R.string.socks), Icons.Outlined.Hub, "127.0.0.1:$socksPort", last = true, destination = true) { tool = "socks" }
+                            GroupItem(stringResource(R.string.find_junk), Icons.Outlined.Layers, "AWG · I1", first = true, destination = true, iconTone = IconTone.Pink) { tool = "find-junk" }
+                            GroupItem(stringResource(R.string.find_sni), Icons.Outlined.Public, "MASQUE H3 / H2", destination = true, iconTone = IconTone.Teal) { tool = "find-sni" }
+                            GroupItem(stringResource(R.string.socks), Icons.Outlined.Hub, "127.0.0.1:$socksPort", last = true, destination = true, iconTone = IconTone.Amber) { tool = "socks" }
                         } else {
                             val description = when(selected) {
                                 "find-junk" -> R.string.find_junk_description

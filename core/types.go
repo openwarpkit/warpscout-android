@@ -96,6 +96,7 @@ type ScanReport struct {
 	StartedAt   time.Time        `json:"startedAt"`
 	FinishedAt  time.Time        `json:"finishedAt"`
 	TestedCount int              `json:"testedCount,omitempty"`
+	TotalCount  int              `json:"totalCount,omitempty"`
 	Results     []EndpointResult `json:"results"`
 }
 

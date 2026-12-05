@@ -453,7 +453,8 @@ fun ReportScreen(
                     ) {
                         item {
                             Text(
-                                listOf(date, protocolSummaryLabel(item.protocol), localizedPreset(item.preset)).filter(String::isNotBlank).joinToString(" · "),
+                                listOfNotNull(date, protocolSummaryLabel(item.protocol), localizedPreset(item.preset),
+                                    stringResource(R.string.status_interrupted).takeIf { item.status == "Interrupted" }).filter(String::isNotBlank).joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(20.dp))

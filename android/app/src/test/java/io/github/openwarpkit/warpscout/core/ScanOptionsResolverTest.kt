@@ -7,6 +7,25 @@ import org.junit.Test
 
 class ScanOptionsResolverTest {
     @Test
+    fun newScansUseAwg31WhileOldReportsKeepTheirProtocol() {
+        assertEquals("awg31", ExpertScanOptions().protocol)
+        for (stored in listOf("wg", "awg", "awg31", "masque-h2")) {
+            val saved = historyScanProfile(1, "standard", "", StoredScanOptions(protocol = stored))
+            assertEquals(stored, resolveScanOptions(saved.preset, true, saved.expert).protocol)
+        }
+        assertEquals("awg", historyScanProfile(1, "", "", StoredScanOptions()).expert.protocol)
+    }
+
+    @Test
+    fun speedRankingRequiresSpeedMeasurementWithoutChangingTheManualPreference() {
+        val manualOff = ExpertScanOptions(speedTest = false, bestBy = "speed")
+        val manualOn = ExpertScanOptions(speedTest = true, bestBy = "speed")
+        for (options in listOf(manualOff, manualOn)) {
+            assertTrue(resolveScanOptions(ScanPreset.Standard, true, options).speedTest)
+            assertEquals(options.speedTest, resolveScanOptions(ScanPreset.Standard, true, options.copy(bestBy = "ping")).speedTest)
+        }
+    }
+    @Test
     fun telegramCheckIsOptInAndRoundTripsThroughHistory() {
         val expert = ExpertScanOptions(checkTelegram = true)
         assertFalse(resolveScanOptions(ScanPreset.Standard, false, expert).checkTelegram)
@@ -61,7 +80,7 @@ class ScanOptionsResolverTest {
 
         val resolved = resolveScanOptions(ScanPreset.Standard, false, expert)
 
-        assertEquals("awg", resolved.protocol)
+        assertEquals("awg31", resolved.protocol)
         assertEquals("wg", resolved.innerProtocol)
         assertFalse(resolved.ipv6)
         assertEquals(0, resolved.port)

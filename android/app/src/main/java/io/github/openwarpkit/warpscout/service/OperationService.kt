@@ -28,9 +28,40 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
+
+internal fun OperationState.withScanReport(report: JSONObject, interrupted: Boolean): OperationState {
+    val results = report.optJSONArray("results") ?: return this
+    if (interrupted && latestResultJson != null) return this
+    var durableCount = 0
+    var tornCount = 0
+    var best: String? = null
+    val reportRegions = mutableSetOf<String>()
+    val reportNodes = mutableSetOf<String>()
+    for (index in 0 until results.length()) {
+        val row = results.optJSONObject(index) ?: continue
+        if (!row.optBoolean("working")) continue
+        row.optString("region").takeIf(String::isNotBlank)?.let(reportRegions::add)
+        row.optString("node").takeIf(String::isNotBlank)?.let(reportNodes::add)
+        if (row.optBoolean("durable")) {
+            durableCount++
+            if (best == null) best = row.optString("endpoint").ifBlank { null }
+        } else {
+            tornCount++
+        }
+    }
+    val tested = maxOf(results.length(), report.optInt("testedCount"))
+    return copy(
+        latestResultJson = report.toString(),
+        completed = tested,
+        total = if (interrupted) maxOf(tested, report.optInt("totalCount")) else tested,
+        working = durableCount, tornDown = tornCount, bestEndpoint = best,
+        regions = reportRegions, nodes = reportNodes
+    )
+}
 
 @AndroidEntryPoint
 class OperationService : Service() {
@@ -49,11 +80,11 @@ class OperationService : Service() {
     private val stoppedByUser = AtomicBoolean(false)
     private val stoppedByNetwork = AtomicBoolean(false)
     private val finishing = AtomicBoolean(false)
+    private val receivedCoreEvent = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        serviceScope.launch { historyDao.interruptUnfinished(System.currentTimeMillis()) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -91,6 +122,7 @@ class OperationService : Service() {
         stoppedByUser.set(false)
         stoppedByNetwork.set(false)
         finishing.set(false)
+        receivedCoreEvent.set(false)
         pendingRegisteredAccount = null
         activePayloadJson = payload
 
@@ -107,6 +139,7 @@ class OperationService : Service() {
 
         activeJob = serviceScope.launch {
             val error = runCatching {
+                operations.recoverHistory(historyDao)
                 val account = if (operation == "register") null else accountStore.current()
                 if (operation != "register" && account == null) {
                     throw IllegalStateException(getString(R.string.account_required))
@@ -139,7 +172,7 @@ class OperationService : Service() {
                     .put("accountJson", account?.json.orEmpty())
                     .put("payload", JSONObject(payload))
                     .toString()
-                if (!stoppedByUser.get()) bridge.start(request, ::handleEvent)
+                if (!stoppedByUser.get() && !stoppedByNetwork.get()) bridge.start(request, ::handleEvent)
             }.exceptionOrNull()
 
             finishOperation(error)
@@ -147,15 +180,20 @@ class OperationService : Service() {
     }
 
     private fun handleEvent(eventJson: String) {
+        if (receivedCoreEvent.compareAndSet(false, true) && (stoppedByUser.get() || stoppedByNetwork.get())) bridge.cancel()
         val event = runCatching { JSONObject(eventJson) }.getOrNull() ?: return
         when (event.optString("type")) {
             "error" -> {
                 val error = event.optJSONObject("error") ?: return
+                val scan = operations.state.value.operation == "scan"
+                if (scan && error.optString("code") == "canceled") {
+                    error.optJSONObject("payload")?.let { acceptScanReport(it, interrupted = true) }
+                }
                 operations.update {
                     it.copy(
                         errorCode = error.optString("code"),
                         errorMessage = error.optString("message"),
-                        latestResultJson = error.opt("payload")?.toString() ?: it.latestResultJson
+                        latestResultJson = if (scan) it.latestResultJson else error.opt("payload")?.toString() ?: it.latestResultJson
                     )
                 }
             }
@@ -170,38 +208,7 @@ class OperationService : Service() {
                     }
                 }
                 if (currentOperation == "scan" && payload is JSONObject) {
-                    payload.optString("awgI1").takeIf(String::isNotBlank)?.let { selectedI1 ->
-                        activePayloadJson = JSONObject(activePayloadJson)
-                            .put("awgI1", selectedI1)
-                            .toString()
-                    }
-                    val results = payload.optJSONArray("results")
-                    val testedCount = payload.optInt("testedCount").takeIf { it > 0 }
-                    var working = 0
-                    var tornDown = 0
-                    var bestEndpoint: String? = null
-                    if (results != null) {
-                        for (index in 0 until results.length()) {
-                            val endpoint = results.optJSONObject(index) ?: continue
-                            if (!endpoint.optBoolean("working")) continue
-                            if (endpoint.optBoolean("durable")) {
-                                working++
-                                if (bestEndpoint == null) bestEndpoint = endpoint.optString("endpoint").ifBlank { null }
-                            } else {
-                                tornDown++
-                            }
-                        }
-                    }
-                    operations.update {
-                        it.copy(
-                            latestResultJson = payloadJson,
-                            completed = testedCount ?: it.completed,
-                            total = testedCount ?: it.total,
-                            working = working,
-                            tornDown = tornDown,
-                            bestEndpoint = bestEndpoint
-                        )
-                    }
+                    acceptScanReport(payload, interrupted = false)
                 } else {
                     operations.update { it.copy(latestResultJson = payloadJson) }
                 }
@@ -209,6 +216,16 @@ class OperationService : Service() {
             else -> updateProgress(event)
         }
         updateNotification()
+    }
+
+    private fun acceptScanReport(payload: JSONObject, interrupted: Boolean) {
+        val current = operations.state.value
+        val next = current.withScanReport(payload, interrupted)
+        if (next === current) return
+        payload.optString("awgI1").takeIf(String::isNotBlank)?.let { i1 ->
+            activePayloadJson = JSONObject(activePayloadJson).put("awgI1", i1).toString()
+        }
+        operations.setState(next)
     }
 
     private fun updateProgress(event: JSONObject) {
@@ -267,7 +284,7 @@ class OperationService : Service() {
         }
         val operationError = error ?: persistenceError
         val previous = operations.state.value
-        val interrupted = stoppedByUser.get() || stoppedByNetwork.get()
+        val interrupted = stoppedByUser.get() || stoppedByNetwork.get() || previous.errorCode == "canceled"
         val status = when {
             interrupted -> "Interrupted"
             operationError != null || previous.errorMessage != null -> "Failed"
@@ -277,63 +294,64 @@ class OperationService : Service() {
             running = false,
             errorCode = when {
                 stoppedByNetwork.get() -> "network_lost"
-                stoppedByUser.get() -> null
+                interrupted -> null
                 operationError != null && previous.errorCode == null -> "operation_failed"
                 else -> previous.errorCode
             },
             errorMessage = when {
                 stoppedByNetwork.get() -> getString(R.string.network_lost)
                 operationError is DuplicateAccountException -> getString(R.string.duplicate_account)
-                stoppedByUser.get() -> null
+                interrupted -> null
                 operationError != null && previous.errorMessage == null -> operationError.message ?: getString(R.string.operation_failed)
                 else -> previous.errorMessage
             }
         )
-        operations.setState(finalState)
         val finishedAt = System.currentTimeMillis()
-        activeHistoryId?.let { id ->
-            historyDao.find(id)?.let { item ->
-                historyDao.update(
-                    item.copy(
+        val persistenceFailure = try {
+            activeHistoryId?.let { id ->
+                historyDao.finishScan(
+                    id, status, finishedAt, finalState.completed, finalState.total, finalState.working, finalState.tornDown,
+                    finalState.bestEndpoint, activePayloadJson, finalState.latestResultJson
+                )
+            }
+            if (
+                finalState.operation in setOf("find-junk", "find-sni") &&
+                !finalState.latestResultJson.isNullOrBlank()
+            ) {
+                toolResultStore.save(
+                    ToolSearchResult(
+                        operation = finalState.operation,
+                        requestJson = activePayloadJson,
+                        resultJson = finalState.latestResultJson,
                         status = status,
                         finishedAt = finishedAt,
-                        progressCompleted = finalState.completed,
-                        progressTotal = finalState.total,
-                        workingCount = finalState.working,
-                        tornDownCount = finalState.tornDown,
-                        bestEndpoint = finalState.bestEndpoint,
-                        optionsJson = activePayloadJson,
-                        resultJson = finalState.latestResultJson
+                        errorCode = finalState.errorCode,
+                        errorMessage = finalState.errorMessage
                     )
                 )
             }
+            null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
         }
-        if (
-            finalState.operation in setOf("find-junk", "find-sni") &&
-            !finalState.latestResultJson.isNullOrBlank()
-        ) {
-            toolResultStore.save(
-                ToolSearchResult(
-                    operation = finalState.operation,
-                    requestJson = activePayloadJson,
-                    resultJson = finalState.latestResultJson,
-                    status = status,
-                    finishedAt = finishedAt,
-                    errorCode = finalState.errorCode,
-                    errorMessage = finalState.errorMessage
-                )
-            )
+        withContext(Dispatchers.Main.immediate) {
+            activeHistoryId = null
+            activePayloadJson = "{}"
+            pendingRegisteredAccount = null
+            activeJob = null
+            unregisterNetworkCallback()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            operations.setState(if (persistenceFailure == null) finalState else finalState.copy(
+                errorCode = "operation_failed", errorMessage = getString(R.string.operation_failed)
+            ))
         }
-        activeHistoryId = null
-        activePayloadJson = "{}"
-        pendingRegisteredAccount = null
-        activeJob = null
-        unregisterNetworkCallback()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     private fun stopActiveOperation() {
+        if (finishing.get()) return
         stoppedByUser.set(true)
         bridge.stop()
     }
@@ -342,7 +360,7 @@ class OperationService : Service() {
         val connectivity = getSystemService(ConnectivityManager::class.java)
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
-                if (connectivity.activeNetwork == null && operations.state.value.running) {
+                if (connectivity.activeNetwork == null && operations.state.value.running && !finishing.get()) {
                     stoppedByNetwork.set(true)
                     bridge.cancel()
                 }

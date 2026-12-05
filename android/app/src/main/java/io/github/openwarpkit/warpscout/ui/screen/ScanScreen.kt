@@ -23,8 +23,6 @@ import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -50,6 +48,7 @@ import io.github.openwarpkit.warpscout.core.isAwgProtocol
 import io.github.openwarpkit.warpscout.core.resolveScanOptions
 import io.github.openwarpkit.warpscout.core.tunnelProtocols
 import io.github.openwarpkit.warpscout.ui.AppViewModel
+import io.github.openwarpkit.warpscout.ui.components.IconTone
 import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
 import org.json.JSONArray
@@ -267,20 +266,20 @@ fun ScanScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             ScanGroup(last = false) {
                                 ScanRow(stringResource(R.string.scan_connection), "$protocolName · " + if (ipv6) "IPv6" else "IPv4",
-                                    Icons.Outlined.Router, { page = ScanPage.Connection })
+                                    Icons.Outlined.Router, { page = ScanPage.Connection },
+                                    iconTint = IconTone.Blue.tint, iconContainer = IconTone.Blue.container)
                             }
                             ScanGroup(first = false, last = false) {
                                 val state = stringResource(if (checkTelegram) R.string.setting_enabled else R.string.setting_disabled)
-                                val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                                 ScanRow(stringResource(R.string.scan_checks), "Telegram · $state",
                                     Icons.Outlined.NetworkCheck, { page = ScanPage.Checks },
-                                    iconTint = if (dark) Color(0xFF9BD9B6) else Color(0xFF146448),
-                                    iconContainer = if (dark) Color(0xFF203E34) else Color(0xFFD4EDDF))
+                                    iconTint = IconTone.Green.tint, iconContainer = IconTone.Green.container)
                             }
                             ScanGroup(first = false) {
                                 val filters = listOf(target, nodes, countries).filter(String::isNotBlank).joinToString(" · ")
                                 ScanRow(stringResource(R.string.scan_filters), filters.ifBlank { stringResource(R.string.setting_default) },
-                                    Icons.Outlined.FilterAlt, { page = ScanPage.Filters })
+                                    Icons.Outlined.FilterAlt, { page = ScanPage.Filters },
+                                    iconTint = IconTone.Violet.tint, iconContainer = IconTone.Violet.container)
                             }
                         }
                     }
@@ -346,16 +345,22 @@ fun ScanScreen(
                             }
                         }
                         ScanHeading(R.string.scan_connection)
-                        ScanGroup {
-                            ScanSwitch(R.string.warp_in_warp, nested, Icons.Outlined.Layers, R.string.scan_nested_hint, enabled) { nested = it }
-                            FieldStack {
-                                ScanField(stringResource(R.string.through_endpoint), through, { through = it },
-                                    enabled = enabled && nested, icon = Icons.Outlined.Language)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            ScanGroup(last = false) {
+                                ScanSwitch(R.string.warp_in_warp, nested, Icons.Outlined.Layers, R.string.scan_nested_hint, enabled) { nested = it }
                             }
-                            ScanChoice(
-                                R.string.inner_protocol, protocols.filter { (id, _) -> id == "wg" || id.isAwgProtocol() },
-                                innerProtocol, Icons.Outlined.Layers, enabled && nested
-                            ) { innerProtocol = it }
+                            ScanGroup(first = false, last = false) {
+                                FieldStack {
+                                    ScanField(stringResource(R.string.through_endpoint), through, { through = it },
+                                        enabled = enabled && nested, icon = Icons.Outlined.Language)
+                                }
+                            }
+                            ScanGroup(first = false) {
+                                ScanChoice(
+                                    R.string.inner_protocol, protocols.filter { (id, _) -> id == "wg" || id.isAwgProtocol() },
+                                    innerProtocol, Icons.Outlined.Layers, enabled && nested
+                                ) { innerProtocol = it }
+                            }
                         }
                     }
                     ScanPage.Awg -> {
@@ -402,19 +407,20 @@ fun ScanScreen(
                         }
                     }
                     ScanPage.Checks -> {
+                        val speedRequired = bestBy == "speed"
                         ScanHeading(R.string.scan_general)
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            ScanGroup(last = bestBy == "speed") {
+                            ScanGroup(last = false) {
                                 ScanSwitch(R.string.check_telegram, checkTelegram, Icons.Outlined.ChatBubbleOutline, R.string.check_telegram_description, enabled) { checkTelegram = it }
                             }
-                            if (bestBy != "speed") ScanGroup(first = false) {
-                                ScanSwitch(R.string.speed_test, speedTest, Icons.Outlined.Speed, R.string.speed_test_selection_notice, enabled) { speedTest = it }
+                            ScanGroup(first = false) {
+                                ScanSwitch(R.string.speed_test, speedRequired || speedTest, Icons.Outlined.Speed,
+                                    R.string.speed_test_selection_notice, enabled && !speedRequired) { speedTest = it }
                             }
                         }
-                        HelpLabel(stringResource(R.string.best_endpoint_by),
-                            if (bestBy == "speed") R.string.best_by_speed_notice else null, MaterialTheme.typography.titleSmall)
+                        ScanHeading(R.string.best_endpoint_by)
                         ScanSegments(listOf(stringResource(R.string.best_by_ping), stringResource(R.string.best_by_speed)),
-                            if (bestBy == "speed") 1 else 0, enabled) { bestBy = if (it == 1) "speed" else "ping" }
+                            if (speedRequired) 1 else 0, enabled) { bestBy = if (it == 1) "speed" else "ping" }
                         ScanHeading(R.string.scan_connection)
                         ScanGroup {
                             FieldStack {

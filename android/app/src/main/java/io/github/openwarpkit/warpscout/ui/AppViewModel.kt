@@ -130,7 +130,7 @@ class AppViewModel @Inject constructor(
 
     init {
         refreshAccount()
-        viewModelScope.launch { historyDao.interruptUnfinished(System.currentTimeMillis()) }
+        viewModelScope.launch { operations.recoverHistory(historyDao) }
         viewModelScope.launch {
             operation.collect { state ->
                 if (!state.running && state.operation == "register") refreshAccount()

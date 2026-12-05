@@ -141,7 +141,7 @@
     <string name="credit_project">Project</string>
     <string name="credit_description">Description</string>
     <string name="independent_notice">This is an independent OpenWarpKit project. It is not an official Android release maintained by the upstream author.</string>
-    <string name="credit_android">the Android application maintained by OpenWarpKit</string>
+    <string name="credit_android">Project source code</string>
     <string name="credit_warpscout">the original WARPSCOUT CLI by Nikita S. (@vernette)</string>
     <string name="credit_cloudflare">obviously, for WARP itself</string>
     <string name="credit_speed_test">the fallback port sweep, and measuring RTT and packet loss inside the tunnel</string>
@@ -159,7 +159,7 @@
     <string name="first_run_title">Run scans locally</string>
     <string name="for_android">for Android</string>
     <string name="create_account">Create account</string>
-    <string name="import_account">Import account JSON</string>
+    <string name="import_account">Import</string>
     <string name="account_ready">Account is ready</string>
     <string name="account_required">Create or import an account first.</string>
     <string name="invalid_account">The selected file is not a valid account JSON.</string>

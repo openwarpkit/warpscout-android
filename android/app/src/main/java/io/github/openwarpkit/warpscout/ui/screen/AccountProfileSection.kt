@@ -12,6 +12,7 @@ import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.data.AccountProfile
 import io.github.openwarpkit.warpscout.ui.AppViewModel
 import io.github.openwarpkit.warpscout.ui.components.OperationPanel
+import io.github.openwarpkit.warpscout.ui.components.IconTone
 
 @Composable
 internal fun AccountProfile.displayName(): String = name.ifBlank { stringResource(R.string.profile_default_name, number) }
@@ -22,7 +23,7 @@ internal fun AccountProfileSection(viewModel: AppViewModel, onProfiles: () -> Un
     val current = profiles.entries.firstOrNull { it.number == profiles.current } ?: return
     GroupTitle(stringResource(R.string.warp_profiles))
     GroupItem(stringResource(R.string.current_profile), Icons.Outlined.Person, current.displayName(),
-        first = true, last = true, destination = true, onClick = onProfiles)
+        first = true, last = true, destination = true, iconTone = IconTone.Indigo, onClick = onProfiles)
     ProfileFeedback(viewModel)
 }
 

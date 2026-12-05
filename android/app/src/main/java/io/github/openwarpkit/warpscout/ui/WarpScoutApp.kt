@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +62,9 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavHostController
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -196,7 +202,9 @@ internal fun MainNavigation(viewModel: AppViewModel) {
     val navigate: (String) -> Unit = { target ->
         pendingStart = false
         if (target == SCAN_ROUTE && operation.operation == "scan" && operation.running) {
-            navController.navigate("scan-progress") { launchSingleTop = true }
+            if (navController.currentDestination?.route != "scan-progress") {
+                navController.navigate("scan-progress") { launchSingleTop = true }
+            }
         } else {
             navController.navigatePrimary(target)
         }
@@ -255,7 +263,8 @@ private fun CompactNavigation(
                 if (index == 2) ScanControl(operation, startOrStop)
                 val selected = selectedRoute == destination.route
                 Box(
-                    Modifier.weight(1f).fillMaxHeight().selectable(selected, role = Role.Tab) { navigate(destination.route) },
+                    Modifier.weight(1f).fillMaxHeight().selectable(selected = selected, role = Role.Tab,
+                        interactionSource = null, indication = null) { navigate(destination.route) },
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
@@ -301,17 +310,21 @@ private fun AppNavHost(
     navController: androidx.navigation.NavHostController,
     registerScanAction: ((() -> Unit)?) -> Unit
 ) {
-    NavHost(navController = navController, startDestination = SCAN_ROUTE) {
-        composable(SCAN_ROUTE) { entry ->
+    NavHost(
+        navController = navController, startDestination = SCAN_ROUTE, modifier = Modifier.fillMaxSize(),
+        enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }
+    ) {
+        screen(navController, SCAN_ROUTE) { entry ->
             ScanScreen(viewModel, registerScanAction, onDetailChanged = entry.onDetailChanged())
         }
-        composable("scan-progress") {
+        screen(navController, "scan-progress") {
             val state by viewModel.operation.collectAsStateWithLifecycle()
             val history by viewModel.history.collectAsStateWithLifecycle()
             val item = history.firstOrNull { it.id == state.historyId }
             if (state.operation != "scan") {
                 LaunchedEffect(Unit) { navController.navigatePrimary(SCAN_ROUTE) }
-                return@composable
+                return@screen
             }
             ScanProgressScreen(
                 state = state,
@@ -321,28 +334,28 @@ private fun AppNavHost(
             )
         }
 
-        composable("history") {
+        screen(navController, "history") {
             HistoryScreen(
                 viewModel = viewModel,
                 onOpenReport = { historyId -> navController.navigate("report/$historyId") }
             )
         }
-        composable("tools") { entry ->
+        screen(navController, "tools") { entry ->
             ToolsScreen(
                 viewModel = viewModel,
                 onOpenScan = { navController.navigatePrimary("scan") },
                 onDetailVisibilityChange = entry.onDetailChanged()
             )
         }
-        composable("settings") { entry ->
+        screen(navController, "settings") { entry ->
             SettingsScreen(
                 viewModel, onAbout = { navController.navigate("about") },
                 onProfiles = { navController.navigate("profiles") }, onDetailChanged = entry.onDetailChanged()
             )
         }
-        composable("profiles") { ProfilesScreen(viewModel, onBack = { navController.popBackStack() }) }
-        composable("about") { AboutScreen(viewModel, onBack = { navController.popBackStack() }) }
-        composable(REPORT_ROUTE) { entry ->
+        screen(navController, "profiles") { ProfilesScreen(viewModel, onBack = { navController.popBackStack() }) }
+        screen(navController, "about") { AboutScreen(viewModel, onBack = { navController.popBackStack() }) }
+        screen(navController, REPORT_ROUTE) { entry ->
             val historyId = entry.arguments?.getString("historyId")?.toLongOrNull()
             if (historyId != null) {
                 ReportScreen(
@@ -355,7 +368,8 @@ private fun AppNavHost(
                 )
             }
         }
-        composable(
+        screen(
+            navController,
             "config/{historyId}/{format}?endpoint={endpoint}",
             arguments = listOf(navArgument("endpoint") {
                 type = NavType.StringType
@@ -374,6 +388,21 @@ private fun AppNavHost(
                     onBack = { navController.popBackStack() }
                 )
             }
+        }
+    }
+}
+
+private fun NavGraphBuilder.screen(
+    controller: NavHostController,
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable (NavBackStackEntry) -> Unit
+) {
+    composable(route, arguments = arguments) { entry ->
+        val current by controller.currentBackStackEntryAsState()
+        val state = rememberSaveableStateHolder()
+        if (current == entry) {
+            state.SaveableStateProvider("screen") { content(entry) }
         }
     }
 }
@@ -401,6 +430,7 @@ private fun primaryRouteFor(route: String?): String? = when {
 }
 
 private fun androidx.navigation.NavHostController.navigatePrimary(route: String) {
+    if (currentDestination?.route == route) return
     val options = primaryNavigationOptions(route)
     navigate(route) {
         popUpTo(graph.startDestinationId) { saveState = options.savePoppedState }

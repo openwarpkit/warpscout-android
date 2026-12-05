@@ -139,7 +139,7 @@
     <string name="credit_project">Проект</string>
     <string name="credit_description">Описание</string>
     <string name="independent_notice">Это независимый проект OpenWarpKit. Он не является официальным Android-релизом автора upstream.</string>
-    <string name="credit_android">Android-приложение, поддерживаемое OpenWarpKit</string>
+    <string name="credit_android">Исходники проекта</string>
     <string name="credit_warpscout">оригинальный CLI WARPSCOUT от Nikita S. (@vernette)</string>
     <string name="credit_cloudflare">за сам WARP</string>
     <string name="credit_speed_test">резервный перебор портов и измерение RTT и потерь пакетов внутри туннеля</string>
@@ -157,7 +157,7 @@
     <string name="first_run_title">Локальное сканирование</string>
     <string name="for_android">для Android</string>
     <string name="create_account">Создать аккаунт</string>
-    <string name="import_account">Импортировать account JSON</string>
+    <string name="import_account">Импортировать</string>
     <string name="account_ready">Аккаунт готов</string>
     <string name="account_required">Сначала создайте или импортируйте аккаунт.</string>
     <string name="invalid_account">Выбранный файл не является корректным account JSON.</string>

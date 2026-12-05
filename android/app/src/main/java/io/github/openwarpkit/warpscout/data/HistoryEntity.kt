@@ -7,7 +7,6 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
-import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "scan_history")
@@ -39,8 +38,14 @@ interface HistoryDao {
     @Insert
     suspend fun insert(item: HistoryEntity): Long
 
-    @Update
-    suspend fun update(item: HistoryEntity)
+    @Query("""
+        UPDATE scan_history SET status = :status, finishedAt = :finishedAt,
+            progressCompleted = :completed, progressTotal = :total, workingCount = :working, tornDownCount = :tornDown,
+            bestEndpoint = :best, optionsJson = :optionsJson, resultJson = :resultJson
+        WHERE id = :id AND status = 'Running'
+    """)
+    suspend fun finishScan(id: Long, status: String, finishedAt: Long, completed: Int, total: Int,
+                           working: Int, tornDown: Int, best: String?, optionsJson: String, resultJson: String?): Int
 
     @Query("UPDATE scan_history SET status = 'Interrupted', finishedAt = :finishedAt WHERE status = 'Running'")
     suspend fun interruptUnfinished(finishedAt: Long)

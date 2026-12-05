@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.openwarpkit.warpscout.ui.components.ExpressiveSwitch
 import io.github.openwarpkit.warpscout.ui.components.RowLeadingIcon
+import io.github.openwarpkit.warpscout.ui.components.IconTone
 import io.github.openwarpkit.warpscout.ui.components.connectedShape
 
 @Composable
@@ -37,7 +38,7 @@ internal fun GroupItem(
     checked: Boolean? = null, danger: Boolean = false, drawable: Int? = null,
     destination: Boolean = false, choice: Boolean = false, busy: Boolean = false,
     valueError: Boolean = false, trailingIcon: ImageVector? = null, actionLabel: String? = null,
-    compactValue: Boolean = false, onClick: (() -> Unit)? = null
+    compactValue: Boolean = false, iconTone: IconTone? = null, onClick: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = when {
@@ -56,7 +57,8 @@ internal fun GroupItem(
         Row(Modifier.fillMaxWidth().then(action).heightIn(min = 66.dp).padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (drawable == null) {
-                RowLeadingIcon(icon, tonal = destination, tint = accent, containerColor = colors.primaryContainer)
+                RowLeadingIcon(icon, tonal = destination, tint = if (enabled) iconTone?.tint ?: accent else accent,
+                    containerColor = iconTone?.container ?: colors.primaryContainer)
             } else {
                 Icon(androidx.compose.ui.res.painterResource(drawable), null, Modifier.size(24.dp), tint = accent)
             }

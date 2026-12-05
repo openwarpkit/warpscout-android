@@ -1,10 +1,11 @@
 package io.github.openwarpkit.warpscout.ui
 
 import androidx.lifecycle.SavedStateHandle
+import io.github.openwarpkit.warpscout.core.DEFAULT_SCAN_PROTOCOL
 import kotlinx.coroutines.flow.StateFlow
 
 internal class SocksFormStateStore(private val savedStateHandle: SavedStateHandle) {
-    val protocol: StateFlow<String> = savedStateHandle.getStateFlow(PROTOCOL_KEY, DEFAULT_PROTOCOL)
+    val protocol: StateFlow<String> = savedStateHandle.getStateFlow(PROTOCOL_KEY, DEFAULT_SCAN_PROTOCOL)
     val endpoint: StateFlow<String> = savedStateHandle.getStateFlow(ENDPOINT_KEY, "")
     val port: StateFlow<String> = savedStateHandle.getStateFlow(PORT_KEY, DEFAULT_PORT)
 
@@ -21,7 +22,6 @@ internal class SocksFormStateStore(private val savedStateHandle: SavedStateHandl
     }
 
     companion object {
-        const val DEFAULT_PROTOCOL = "awg"
         const val DEFAULT_PORT = "1080"
         private const val PROTOCOL_KEY = "socks_protocol"
         private const val ENDPOINT_KEY = "socks_endpoint"

@@ -121,17 +121,21 @@ func (b *MobileBackend) Scan(ctx context.Context, input core.Account, scan core.
 		}
 		return runScan(ctx, opts, run, ips, timeout, progress.Emit)
 	})
-	if err != nil {
+	if err != nil && ctx.Err() == nil {
 		return core.ScanReport{}, operationFailure(ctx, "scan_failed", err, true)
+	}
+	totalCount := len(ph.results)
+	if ctx.Err() != nil {
+		ph.results = slices.DeleteFunc(ph.results, func(r endpointResult) bool { return !r.ip.IsValid() })
 	}
 	testedCount := len(ph.results)
 	if filtered(opts) {
 		ph = applyFilters(ph, opts)
 	}
-	if !anyEndpoint(ph) {
+	if ctx.Err() == nil && !anyEndpoint(ph) {
 		return core.ScanReport{}, mobileFailure("no_endpoints", errors.New(noEndpointMsg(opts)), true)
 	}
-	if opts.speed || opts.bestBy == bestKeySpeed {
+	if ctx.Err() == nil && (opts.speed || opts.bestBy == bestKeySpeed) {
 		measureSpeed(ctx, ph, timeout, progress.Emit)
 	}
 
@@ -140,14 +144,28 @@ func (b *MobileBackend) Scan(ctx context.Context, input core.Account, scan core.
 	if run.isAWG() || isAWGName(opts.proto) {
 		selectedI1 = i1OptionValue(awgI1)
 	}
-	return core.ScanReport{
+	report := core.ScanReport{
 		AWGI1:       selectedI1,
 		Protocol:    core.Protocol(run.name),
 		StartedAt:   started,
 		FinishedAt:  time.Now().UTC(),
 		TestedCount: testedCount,
 		Results:     results,
-	}, nil
+	}
+	if ctx.Err() != nil {
+		return interruptedScanReport(report, ph.results, totalCount, ctx.Err())
+	}
+	return report, nil
+}
+
+func interruptedScanReport(report core.ScanReport, checked []endpointResult, total int, cause error) (core.ScanReport, error) {
+	report.TotalCount = total
+	for _, result := range checked {
+		if result.ip.IsValid() && !result.ok {
+			report.Results = append(report.Results, mobileEndpoint(result))
+		}
+	}
+	return report, &core.CoreError{Code: "canceled", Message: cause.Error(), Payload: report}
 }
 
 func (b *MobileBackend) FindJunk(ctx context.Context, input core.Account, scan core.ScanOptions, sink core.EventSink) (core.JunkProfile, error) {

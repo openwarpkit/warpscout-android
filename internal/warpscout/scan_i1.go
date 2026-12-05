@@ -9,6 +9,10 @@ import (
 	"github.com/vernette/warpscout/core"
 )
 
+func hasCheckedTarget(ph phaseResult) bool {
+	return slices.ContainsFunc(ph.results, func(r endpointResult) bool { return r.ip.IsValid() || r.ok })
+}
+
 const scanI1Threshold = 50
 
 func scanWithI1(ctx context.Context, automatic bool, sink core.EventSink, scan func() (phaseResult, error)) (phaseResult, error) {
@@ -28,16 +32,23 @@ func scanWithI1(ctx context.Context, automatic bool, sink core.EventSink, scan f
 			bestOuter.tunnel.Close()
 		}
 	}()
+	interrupted := func(current phaseResult) (phaseResult, error) {
+		if bestWorking > scoreJunk(current).working || (len(best.results) > 0 && !hasCheckedTarget(current)) {
+			awgI1, genI1Label = bestI1.chain, bestI1.label
+			return best, ctx.Err()
+		}
+		return current, ctx.Err()
+	}
 	for index, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
-			return phaseResult{}, err
+			return interrupted(phaseResult{})
 		}
 		awgI1, genI1Label = candidate.chain, candidate.label
 		warpPorts = slices.Clone(ports)
 		emitProgress(sink, core.OperationScan, "awg-i1", index+1, len(candidates), "")
 		ph, err := scan()
 		if ctx.Err() != nil {
-			return phaseResult{}, ctx.Err()
+			return interrupted(ph)
 		}
 		if err != nil {
 			lastErr = err
@@ -47,7 +58,7 @@ func scanWithI1(ctx context.Context, automatic bool, sink core.EventSink, scan f
 		if score.meets(scanI1Threshold) {
 			return ph, nil
 		}
-		if score.working > bestWorking {
+		if score.working > bestWorking || (len(best.results) == 0 && len(ph.results) > 0) {
 			best, bestI1 = ph, candidate
 			bestWorking, bestIndex = score.working, index+1
 			bestPorts = slices.Clone(warpPorts)

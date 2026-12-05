@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.openwarpkit.warpscout.data.HistoryDao
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import io.github.openwarpkit.warpscout.service.OperationService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +21,16 @@ class OperationRepository @Inject constructor(
 ) {
     private val mutableState = MutableStateFlow(OperationState())
     val state: StateFlow<OperationState> = mutableState.asStateFlow()
+
+    private val recoveryMutex = Mutex()
+    private var recovered = false
+
+    internal suspend fun recoverHistory(historyDao: HistoryDao) = recoveryMutex.withLock {
+        if (!recovered) {
+            historyDao.interruptUnfinished(System.currentTimeMillis())
+            recovered = true
+        }
+    }
 
     fun start(request: OperationRequest): Boolean {
         if (mutableState.value.running) return false

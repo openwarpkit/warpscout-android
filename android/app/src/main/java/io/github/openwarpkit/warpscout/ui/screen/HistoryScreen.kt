@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +47,7 @@ import io.github.openwarpkit.warpscout.ui.HistoryFocusResolution
 import io.github.openwarpkit.warpscout.ui.components.LocalNavigationOverlayHeight
 import io.github.openwarpkit.warpscout.ui.components.RedesignScaffold
 import io.github.openwarpkit.warpscout.ui.components.RowLeadingIcon
+import io.github.openwarpkit.warpscout.ui.components.IconTone
 import io.github.openwarpkit.warpscout.ui.components.connectedShape
 import io.github.openwarpkit.warpscout.ui.resolveHistoryFocus
 import java.text.DateFormat
@@ -174,8 +178,14 @@ private fun HistoryRow(item: HistoryEntity) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RowLeadingIcon(Icons.Outlined.History, tint = MaterialTheme.colorScheme.primary,
-            containerColor = MaterialTheme.colorScheme.primaryContainer)
+        val (icon, tone) = when (item.status) {
+            "Completed" -> Icons.Outlined.CheckCircle to IconTone.Green
+            "Interrupted" -> Icons.Outlined.PauseCircle to IconTone.Amber
+            "Running" -> Icons.Outlined.History to null
+            else -> Icons.Outlined.ErrorOutline to IconTone.Red
+        }
+        RowLeadingIcon(icon, tint = tone?.tint ?: MaterialTheme.colorScheme.primary,
+            containerColor = tone?.container ?: MaterialTheme.colorScheme.primaryContainer)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 listOf(localizedPreset(item.preset), protocolSummaryLabel(item.protocol)).filter(String::isNotBlank).joinToString(" · "),
@@ -185,7 +195,7 @@ private fun HistoryRow(item: HistoryEntity) {
                 DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.startedAt))
             }
             Text(listOf(date, historyStatus(item.status)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (item.status == "Running" && item.progressTotal > 0) {
+            if ((item.status == "Running" || item.status == "Interrupted") && item.progressTotal > 0) {
                 Text("${item.progressCompleted}/${item.progressTotal}", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
             }
         }

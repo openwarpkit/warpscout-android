@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -168,8 +169,9 @@ internal fun ScanSwitch(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        RowLeadingIcon(icon, tonal = false, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        HelpLabel(stringResource(label), description, MaterialTheme.typography.titleMedium, Modifier.weight(1f))
+        val contentAlpha = if (enabled) 1f else 0.38f
+        RowLeadingIcon(icon, Modifier.alpha(contentAlpha), tonal = false, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        HelpLabel(stringResource(label), description, MaterialTheme.typography.titleMedium, Modifier.weight(1f).alpha(contentAlpha))
         ExpressiveSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

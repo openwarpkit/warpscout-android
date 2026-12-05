@@ -6,10 +6,10 @@ import org.junit.Test
 
 class SocksFormStateStoreTest {
     @Test
-    fun `SOCKS form defaults to AWG and port 1080`() {
+    fun newSocksFormUsesAwg31AndDefaultPort() {
         val state = SocksFormStateStore(SavedStateHandle())
 
-        assertEquals("awg", state.protocol.value)
+        assertEquals("awg31", state.protocol.value)
         assertEquals("", state.endpoint.value)
         assertEquals("1080", state.port.value)
     }

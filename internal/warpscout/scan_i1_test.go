@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"reflect"
 	"testing"
 
@@ -125,6 +126,54 @@ func TestScanI1ManualAndCancellation(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) || calls != 1 {
 		t.Fatalf("calls=%d, error=%v", calls, err)
+	}
+}
+
+func TestInterruptedScanKeepsOneMatchingI1Attempt(t *testing.T) {
+	for _, currentWins := range []bool{false, true} {
+		resetMobileState()
+		ctx, cancel := context.WithCancel(context.Background())
+		i := 0
+		masks := []string{}
+		ph, err := scanWithI1(ctx, true, nil, func() (phaseResult, error) {
+			masks = append(masks, awgI1)
+			i++
+			if i == 1 {
+				return i1TestResult(1, 4), nil
+			}
+			cancel()
+			if currentWins {
+				return i1TestResult(2, 6), ctx.Err()
+			}
+			return phaseResult{}, ctx.Err()
+		})
+		cancel()
+		winner := 0
+		if currentWins {
+			winner = 1
+		}
+		if !errors.Is(err, context.Canceled) || len(masks) != 2 || scoreJunk(ph).working != winner+1 || awgI1 != masks[winner] {
+			t.Fatalf("wrong interrupted attempt: working=%d, attempts=%d, error=%v", scoreJunk(ph).working, len(masks), err)
+		}
+	}
+	resetMobileState()
+}
+
+func TestInterruptedScanReportOmitsUnstartedAndKeepsConfirmedFailures(t *testing.T) {
+	ip := netip.MustParseAddr("192.0.2.1")
+	checked := []endpointResult{
+		{ip: ip, endpoint: "192.0.2.1:100", ok: true, durable: true, speed: 2},
+		{ip: ip, endpoint: "192.0.2.1:101", ok: true},
+		{ip: ip, endpoint: "192.0.2.1:102"},
+		{},
+	}
+	report, err := interruptedScanReport(core.ScanReport{Results: mobileResults(checked), TestedCount: 3}, checked, 4, context.Canceled)
+	payload := err.(*core.CoreError)
+	if payload.Code != "canceled" || !reflect.DeepEqual(payload.Payload, report) || report.TotalCount != 4 ||
+		report.TestedCount != 3 || len(report.Results) != 3 ||
+		report.Results[0].SpeedMbps != 2 || !report.Results[0].Durable || report.Results[1].Durable ||
+		report.Results[2].Working || report.Results[2].Endpoint != "192.0.2.1:102" {
+		t.Fatalf("incorrect partial snapshot: %+v", report)
 	}
 }
 

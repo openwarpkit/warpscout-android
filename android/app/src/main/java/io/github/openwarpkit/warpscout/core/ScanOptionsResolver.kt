@@ -8,7 +8,7 @@ enum class ScanPreset(val id: String) {
     Full("full")
 }
 
-const val DEFAULT_SCAN_PROTOCOL = "awg"
+const val DEFAULT_SCAN_PROTOCOL = "awg31"
 
 internal data class TunnelProtocol(val id: String, val label: String)
 
@@ -154,7 +154,7 @@ fun resolveScanOptions(
         includeCountries = selected.includeCountries,
         mtu = selected.mtu,
         dns = selected.dns,
-        speedTest = selected.speedTest,
+        speedTest = selected.speedTest || selected.bestBy == "speed",
         bestBy = selected.bestBy,
         sweepPorts = selected.sweepPorts,
         pingTarget = selected.pingTarget,
@@ -216,7 +216,7 @@ fun historyScanProfile(
     reportProtocol: String,
     options: StoredScanOptions
 ): HistoryScanProfile {
-    val protocol = options.protocol.ifBlank { reportProtocol }.ifBlank { DEFAULT_SCAN_PROTOCOL }
+    val protocol = options.protocol.ifBlank { reportProtocol }.ifBlank { "awg" }
     return HistoryScanProfile(
         sourceHistoryId = historyId,
         preset = ScanPreset.entries.firstOrNull { it.id == presetId } ?: ScanPreset.Standard,

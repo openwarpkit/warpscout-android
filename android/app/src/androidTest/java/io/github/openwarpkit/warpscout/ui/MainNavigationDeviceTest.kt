@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -26,6 +27,7 @@ import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.ui.theme.WarpScoutTheme
 import org.junit.BeforeClass
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -86,5 +88,34 @@ class MainNavigationDeviceTest {
         list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10_000f) }
         val lastRow = compose.onNodeWithText(lastLabel).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(lastRow.bottom <= bar.top)
+    }
+
+    @Test fun rapidTabSwitchesRemoveTheOldScreenAndReselectKeepsTheCurrentOne() {
+        compose.runOnUiThread {
+            val activity = compose.activity
+            val vm = ViewModelProvider(activity)[AppViewModel::class.java]
+            activity.setContent { WarpScoutTheme(dynamicColor = false) { MainNavigation(vm) } }
+        }
+        fun tab(id: Int) = compose.onNodeWithContentDescription(compose.activity.getString(id))
+        fun row(id: Int) = compose.onNodeWithText(compose.activity.getString(id))
+        tab(R.string.nav_tools).assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        fun switchTo(id: Int, expectedRow: Int) {
+            tab(id).performClick()
+            for (frame in 1..6) {
+                compose.mainClock.advanceTimeByFrame()
+                if (row(expectedRow).isDisplayed()) return
+            }
+            row(expectedRow).assertIsDisplayed()
+        }
+        switchTo(R.string.nav_tools, R.string.find_junk)
+        row(R.string.scan_connection).assertDoesNotExist()
+        switchTo(R.string.nav_settings, R.string.dynamic_color)
+        row(R.string.find_junk).assertDoesNotExist()
+        val settingsId = row(R.string.dynamic_color).fetchSemanticsNode().id
+        switchTo(R.string.nav_settings, R.string.dynamic_color)
+        assertEquals(settingsId, row(R.string.dynamic_color).fetchSemanticsNode().id)
+        switchTo(R.string.nav_scan, R.string.scan_connection)
+        row(R.string.dynamic_color).assertDoesNotExist()
     }
 }

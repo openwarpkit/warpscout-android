@@ -8,8 +8,10 @@ import org.junit.BeforeClass
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasText
@@ -92,6 +94,10 @@ class SettingsAndScanDeviceTest {
         }
         text(R.string.scan_description).assertExists()
         text(R.string.scan_connection).performClick()
+        compose.onNodeWithText("AWG 3.1").assertExists()
+        text(R.string.protocol).performClick()
+        compose.onNodeWithText("AWG").performClick()
+        compose.onNodeWithText("AWG").assertExists()
         text(R.string.awg_parameters).performClick()
         text(R.string.scan_auto_i1_hint).assertExists()
         info(R.string.awg_auto_i1).assertDoesNotExist()
@@ -110,6 +116,26 @@ class SettingsAndScanDeviceTest {
         text(R.string.scan_checks).performClick()
         info(R.string.check_telegram).assertDoesNotExist()
         text(R.string.check_telegram_description).assertExists()
+    }
+
+    @Test fun speedRankingLocksTheSwitchAndRestoresBothManualStates() {
+        compose.runOnUiThread {
+            val vm = ViewModelProvider(compose.activity)[AppViewModel::class.java]
+            compose.activity.setContent { MaterialTheme { ScanScreen(vm) } }
+        }
+        text(R.string.scan_checks).performClick()
+        val speed = compose.onNode(isToggleable() and hasText(compose.activity.getString(R.string.speed_test)))
+        speed.assertIsEnabled().assertIsOff()
+        text(R.string.best_by_speed).performScrollTo().performClick()
+        speed.assertIsNotEnabled().assertIsOn()
+        text(R.string.best_by_speed_notice).assertDoesNotExist()
+        text(R.string.best_by_ping).performScrollTo().performClick()
+        speed.assertIsEnabled().assertIsOff()
+        tapSwitch(R.string.speed_test)
+        text(R.string.best_by_speed).performScrollTo().performClick()
+        speed.assertIsNotEnabled().assertIsOn()
+        text(R.string.best_by_ping).performScrollTo().performClick()
+        speed.assertIsEnabled().assertIsOn()
     }
 
     @Test fun nestedFieldsFollowTheirSwitchOnTheAdvancedScreen() {

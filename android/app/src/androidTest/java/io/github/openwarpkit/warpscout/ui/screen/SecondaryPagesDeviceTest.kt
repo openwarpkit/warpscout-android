@@ -1,9 +1,13 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
 import android.Manifest
+import android.content.ContextWrapper
+import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performScrollToNode
@@ -19,6 +23,7 @@ import io.github.openwarpkit.warpscout.MainActivity
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.ui.AppViewModel
 import org.junit.BeforeClass
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -38,6 +43,28 @@ class SecondaryPagesDeviceTest {
     }
 
     private fun text(id: Int) = compose.onNodeWithText(compose.activity.getString(id))
+
+    @Test fun authorAndProjectOpenTheirOwnGitHubPages() {
+        val destinations = mutableListOf<String?>()
+        compose.runOnUiThread {
+            val activity = compose.activity
+            val context = object : ContextWrapper(activity) {
+                override fun startActivity(intent: Intent) {
+                    assertEquals(Intent.ACTION_VIEW, intent.action)
+                    destinations += intent.dataString
+                }
+            }
+            val vm = ViewModelProvider(activity)[AppViewModel::class.java]
+            activity.setContent {
+                CompositionLocalProvider(LocalContext provides context) { MaterialTheme { AboutScreen(vm, {}) } }
+            }
+        }
+        text(R.string.project_author).performScrollTo().performClick()
+        text(R.string.link_github).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("https://github.com/nellimonix", "https://github.com/openwarpkit/warpscout-android"), destinations)
+        }
+    }
 
     @Test fun socksProtocolUsesDialogAndKeepsSelection() {
         compose.runOnUiThread {
