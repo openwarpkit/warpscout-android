@@ -41,17 +41,24 @@ WARPSCOUT for Android представляет собой разрабатыва
 
 ## Скриншоты
 
-| Регистрация аккаунта | Сканирование |
+| Сканирование | Лучший адрес |
 | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/onboarding.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/onboarding.png"><img src="docs/screenshots/light/onboarding.png" alt="Экран регистрации аккаунта"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/scan.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/scan.png"><img src="docs/screenshots/light/scan.png" alt="Стандартное сканирование"></picture> |
+| <a href="docs/screenshots/dark/scan.png"><img src="docs/screenshots/dark/scan.png" width="144" alt="Стандартное сканирование"></a> | <a href="docs/screenshots/dark/best-endpoint.png"><img src="docs/screenshots/dark/best-endpoint.png" width="144" alt="Данные лучшего адреса"></a> |
+
+<details>
+<summary>Скриншоты</summary>
+
+| Регистрация аккаунта | Процесс сканирования |
+| --- | --- |
+| <a href="docs/screenshots/dark/onboarding.png"><img src="docs/screenshots/dark/onboarding.png" width="144" alt="Экран регистрации аккаунта"></a> | <a href="docs/screenshots/dark/progress.png"><img src="docs/screenshots/dark/progress.png" width="144" alt="Прогресс активного сканирования"></a> |
 | История | Инструменты |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/history.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/history.png"><img src="docs/screenshots/light/history.png" alt="История сканирований"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tools.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/tools.png"><img src="docs/screenshots/light/tools.png" alt="Инструменты поиска и SOCKS"></picture> |
-| Настройки | Экспертный режим |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/settings.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/settings.png"><img src="docs/screenshots/light/settings.png" alt="Настройки приложения"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/expert.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/expert.png"><img src="docs/screenshots/light/expert.png" alt="Параметры экспертного режима"></picture> |
-| Процесс сканирования | Таблица: адреса и пинг |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/progress.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/progress.png"><img src="docs/screenshots/light/progress.png" alt="Прогресс активного сканирования"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/results.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/results.png"><img src="docs/screenshots/light/results.png" alt="Адреса и пинг в отчёте AWG"></picture> |
-| Таблица: регионы и узлы | Лучший адрес |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/results-nodes.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/results-nodes.png"><img src="docs/screenshots/light/results-nodes.png" alt="Регионы, узлы и расположения в отчёте AWG"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/best-endpoint.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/best-endpoint.png"><img src="docs/screenshots/light/best-endpoint.png" alt="Данные лучшего адреса"></picture> |
+| <a href="docs/screenshots/dark/history.png"><img src="docs/screenshots/dark/history.png" width="144" alt="История сканирований"></a> | <a href="docs/screenshots/dark/tools.png"><img src="docs/screenshots/dark/tools.png" width="144" alt="Инструменты поиска и SOCKS"></a> |
+| Настройки | Продвинутый режим |
+| <a href="docs/screenshots/dark/settings.png"><img src="docs/screenshots/dark/settings.png" width="144" alt="Настройки приложения"></a> | <a href="docs/screenshots/dark/expert.png"><img src="docs/screenshots/dark/expert.png" width="144" alt="Продвинутый режим"></a> |
+| Таблица: адреса и пинг | Таблица: регионы и узлы |
+| <a href="docs/screenshots/dark/results.png"><img src="docs/screenshots/dark/results.png" width="144" alt="Адреса и пинг в отчёте AWG"></a> | <a href="docs/screenshots/dark/results-nodes.png"><img src="docs/screenshots/dark/results-nodes.png" width="144" alt="Регионы, узлы и расположения в отчёте AWG"></a> |
+
+</details>
 
 ## Установка
 

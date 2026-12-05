@@ -41,17 +41,24 @@ The first Android release targets:
 
 ## Screenshots
 
-| Onboarding | Scan |
+| Scan | Best endpoint |
 | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/onboarding.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/onboarding.png"><img src="docs/screenshots/light/onboarding.png" alt="Account registration screen"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/scan.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/scan.png"><img src="docs/screenshots/light/scan.png" alt="Standard scan screen"></picture> |
+| <a href="docs/screenshots/dark/scan.png"><img src="docs/screenshots/dark/scan.png" width="144" alt="Standard scan screen"></a> | <a href="docs/screenshots/dark/best-endpoint.png"><img src="docs/screenshots/dark/best-endpoint.png" width="144" alt="Best endpoint details"></a> |
+
+<details>
+<summary>Screenshots</summary>
+
+| Onboarding | Scan in progress |
+| --- | --- |
+| <a href="docs/screenshots/dark/onboarding.png"><img src="docs/screenshots/dark/onboarding.png" width="144" alt="Account registration screen"></a> | <a href="docs/screenshots/dark/progress.png"><img src="docs/screenshots/dark/progress.png" width="144" alt="Active endpoint scan progress"></a> |
 | History | Tools |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/history.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/history.png"><img src="docs/screenshots/light/history.png" alt="Scan history"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/tools.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/tools.png"><img src="docs/screenshots/light/tools.png" alt="Discovery and SOCKS tools"></picture> |
-| Settings | Expert mode |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/settings.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/settings.png"><img src="docs/screenshots/light/settings.png" alt="Application settings"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/expert.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/expert.png"><img src="docs/screenshots/light/expert.png" alt="Expert scan options"></picture> |
-| Scan in progress | Report table: endpoints and ping |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/progress.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/progress.png"><img src="docs/screenshots/light/progress.png" alt="Active endpoint scan progress"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/results.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/results.png"><img src="docs/screenshots/light/results.png" alt="AWG report endpoints and ping"></picture> |
-| Report table: regions and nodes | Best endpoint |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/results-nodes.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/results-nodes.png"><img src="docs/screenshots/light/results-nodes.png" alt="AWG report regions, nodes, and locations"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark/best-endpoint.png"><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/light/best-endpoint.png"><img src="docs/screenshots/light/best-endpoint.png" alt="Best endpoint details"></picture> |
+| <a href="docs/screenshots/dark/history.png"><img src="docs/screenshots/dark/history.png" width="144" alt="Scan history"></a> | <a href="docs/screenshots/dark/tools.png"><img src="docs/screenshots/dark/tools.png" width="144" alt="Discovery and SOCKS tools"></a> |
+| Settings | Advanced mode |
+| <a href="docs/screenshots/dark/settings.png"><img src="docs/screenshots/dark/settings.png" width="144" alt="Application settings"></a> | <a href="docs/screenshots/dark/expert.png"><img src="docs/screenshots/dark/expert.png" width="144" alt="Advanced mode"></a> |
+| Report table: endpoints and ping | Report table: regions and nodes |
+| <a href="docs/screenshots/dark/results.png"><img src="docs/screenshots/dark/results.png" width="144" alt="AWG report endpoints and ping"></a> | <a href="docs/screenshots/dark/results-nodes.png"><img src="docs/screenshots/dark/results-nodes.png" width="144" alt="AWG report regions, nodes, and locations"></a> |
+
+</details>
 
 ## Installation
 
