@@ -17,24 +17,24 @@
 
 ## About
 
-WARPSCOUT for Android is a native Android interface under development for local WARP account registration, endpoint scanning, discovery tools, configuration export, and loopback SOCKS operation.
+WarpScout for Android registers and imports WARP profiles, checks endpoints, and exports configurations.
 
 Scanning runs on the Android device. Accounts and scan results are not stored on an OpenWarpKit server.
 
 ## Features
 
-The first Android release targets:
-
 - Standard, Durable, and Full scan presets
-- WireGuard, AmneziaWG, MASQUE H3, and MASQUE H2
+- WireGuard, AmneziaWG, AmneziaWG 3.1, MASQUE H3, and MASQUE H2
 - IPv4, IPv6, node filters, country filters, custom targets, MTU, DNS, and speed tests
+- Telegram connectivity checks
 - Best endpoint selection by ping or speed, open/all port sweeping, and a custom in-tunnel ping target
 - AWG junk and I1 discovery
 - MASQUE SNI discovery
 - WARP-in-WARP scans
-- Scan history stored on the device
+- Scan history keeps the endpoints already checked when you stop a scan.
 - Display, copy, and one-tap reuse for all completed scan settings
-- WireGuard, AmneziaWG, usque, Mihomo, plain report, and best endpoint export
+- Export WireGuard, AmneziaWG, usque, and Mihomo configurations. For compatible profiles, copy an AmneziaVPN key, save a `.vpn` file, or open it in AmneziaVPN for import.
+- Export reports as TXT, JSON, or PNG
 - Loopback-only SOCKS server
 - English and Russian interface
 - Foreground operation service with progress and stop action
@@ -46,7 +46,7 @@ The first Android release targets:
 | <a href="docs/screenshots/dark/scan.png"><img src="docs/screenshots/dark/scan.png" width="144" alt="Standard scan screen"></a> | <a href="docs/screenshots/dark/best-endpoint.png"><img src="docs/screenshots/dark/best-endpoint.png" width="144" alt="Best endpoint details"></a> |
 
 <details>
-<summary>Screenshots</summary>
+<summary>More screenshots</summary>
 
 | Onboarding | Scan in progress |
 | --- | --- |
@@ -80,7 +80,7 @@ Android releases use tags in the form `android-vMAJOR.MINOR.PATCH`. CLI tags use
 
 The application uses network access for registration, scanning, update checks, and SOCKS traffic. A foreground service keeps an active operation running when the interface is not visible. Android 13 and later may request notification permission for foreground progress.
 
-Account JSON is encrypted with AES-GCM using a key held by Android Keystore. Configuration exports are generated only on request and shared from application-private cache. Secrets are not written to Room, DataStore, application logs, or error reports. Scan history contains operation parameters and results without account credentials.
+Account JSON is encrypted with AES-GCM using a key held by Android Keystore. You choose where to save or send a configuration. Secrets are not written to Room, DataStore, application logs, or error reports. Scan history contains operation parameters and results without account credentials.
 
 The update checker reads only releases from `openwarpkit/warpscout-android` whose tags start with `android-v`.
 
