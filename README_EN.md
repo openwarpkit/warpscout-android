@@ -43,7 +43,7 @@ Scanning runs on the Android device. Accounts and scan results are not stored on
 
 | Scan | Best endpoint |
 | --- | --- |
-| <a href="docs/screenshots/dark/scan.png"><img src="docs/screenshots/dark/scan.png" width="144" alt="Standard scan screen"></a> | <a href="docs/screenshots/dark/best-endpoint.png"><img src="docs/screenshots/dark/best-endpoint.png" width="144" alt="Best endpoint details"></a> |
+| <a href="docs/screenshots/dark/scan.png"><img src="docs/screenshots/dark/scan.png" width="144" alt="Standard scan screen"></a> | <a href="docs/screenshots/dark/best-endpoint.png"><img src="docs/screenshots/dark/best-endpoint.png" width="144" alt="Best endpoint"></a> |
 
 <details>
 <summary>More screenshots</summary>

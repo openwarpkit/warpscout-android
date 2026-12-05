@@ -43,7 +43,7 @@ WarpScout для Android регистрирует и импортирует пр
 
 | Сканирование | Лучший адрес |
 | --- | --- |
-| <a href="docs/screenshots/dark/scan.png"><img src="docs/screenshots/dark/scan.png" width="144" alt="Стандартное сканирование"></a> | <a href="docs/screenshots/dark/best-endpoint.png"><img src="docs/screenshots/dark/best-endpoint.png" width="144" alt="Данные лучшего адреса"></a> |
+| <a href="docs/screenshots/dark/scan.png"><img src="docs/screenshots/dark/scan.png" width="144" alt="Стандартное сканирование"></a> | <a href="docs/screenshots/dark/best-endpoint.png"><img src="docs/screenshots/dark/best-endpoint.png" width="144" alt="Лучший адрес"></a> |
 
 <details>
 <summary>Ещё скриншоты</summary>
