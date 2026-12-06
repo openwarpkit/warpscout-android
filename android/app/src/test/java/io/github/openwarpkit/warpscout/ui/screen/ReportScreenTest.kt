@@ -6,6 +6,24 @@ import org.junit.Test
 
 class ReportScreenTest {
     @Test
+    fun ranksWorkingTelegramEndpointsByCoverageThenMeasuredPing() {
+        val base = ReportEndpoint("a", "", "N", "", "", 1.0, 0.0, 0.0, 0.0, true, true)
+        val partial = base.copy(endpoint = "partial", telegramDcCount = 3)
+        val full = base.copy(endpoint = "full", endpointPingMs = 80.0, telegramDcCount = 5)
+        val faster = full.copy(endpoint = "faster", tunnelPingMs = 20.0)
+        val unmeasured = full.copy(endpoint = "unmeasured", endpointPingMs = 0.0)
+        val zero = base.copy(node = "Z", telegramDcCount = 0)
+        val unchecked = base.copy(node = "U")
+        val oldPartial = base.copy(node = "L", telegram = false)
+        val torn = full.copy(node = "T", durable = false)
+        val rows = listOf(unchecked, zero, oldPartial, partial, torn, unmeasured, full, faster)
+        assertEquals(listOf(faster), bestEndpointsByNode(rows, checkTelegram = true))
+        assertEquals(listOf(faster, full, unmeasured, partial),
+            bestEndpointsByNode(rows, sweepPorts = "all", checkTelegram = true))
+        assertEquals(emptyList<ReportEndpoint>(), bestEndpointsByNode(listOf(zero, unchecked, oldPartial), checkTelegram = true))
+    }
+
+    @Test
     fun offersAmneziaVpnAlongsideNativeAndMihomoOnlyForCompatibleScans() {
         for (protocol in listOf("wg", "awg", "awg31")) {
             val options = StoredScanOptions(protocol = protocol)

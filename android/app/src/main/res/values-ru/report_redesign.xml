@@ -2,4 +2,7 @@
     <string name="download_configuration">Скачать конфигурацию</string>
     <string name="by_endpoint">По адресам</string>
     <string name="by_node">По узлам</string>
+    <string name="telegram_dc_responded">Ответил</string>
+    <string name="telegram_dc_no_response">Не ответил</string>
+    <string name="telegram_dc_details_unavailable">В этом отчёте не сохранено, какие DC ответили.</string>
 </resources>

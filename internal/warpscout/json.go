@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/netip"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,20 +30,22 @@ const (
 )
 
 type jsonEndpoint struct {
-	Telegram    *bool    `json:"telegram,omitempty"`
-	Endpoint    string   `json:"endpoint"`
-	IP          string   `json:"ip"`
-	Port        int      `json:"port"`
-	SeenAs      *string  `json:"seen_as"`
-	Node        *string  `json:"node"`
-	NodeCity    *string  `json:"node_city"`
-	NodeCountry *string  `json:"node_country"`
-	PingMS      *float64 `json:"ping_ms"`
-	TunPingMS   *float64 `json:"tun_ping_ms"`
-	LossPct     *float64 `json:"loss_pct"`
-	SpeedMbps   *float64 `json:"speed_mbps"`
-	Measured    bool     `json:"measured"`
-	Torn        bool     `json:"torn"`
+	TelegramDCReplies []bool   `json:"telegram_dc_replies,omitempty"`
+	TelegramDCCount   *int     `json:"telegram_dc_count,omitempty"`
+	Telegram          *bool    `json:"telegram,omitempty"`
+	Endpoint          string   `json:"endpoint"`
+	IP                string   `json:"ip"`
+	Port              int      `json:"port"`
+	SeenAs            *string  `json:"seen_as"`
+	Node              *string  `json:"node"`
+	NodeCity          *string  `json:"node_city"`
+	NodeCountry       *string  `json:"node_country"`
+	PingMS            *float64 `json:"ping_ms"`
+	TunPingMS         *float64 `json:"tun_ping_ms"`
+	LossPct           *float64 `json:"loss_pct"`
+	SpeedMbps         *float64 `json:"speed_mbps"`
+	Measured          bool     `json:"measured"`
+	Torn              bool     `json:"torn"`
 }
 
 type jsonResult struct {
@@ -96,16 +99,18 @@ func optMS(d time.Duration) *float64 {
 
 func toJSONEndpoint(r endpointResult) jsonEndpoint {
 	ep := jsonEndpoint{
-		Telegram:    r.telegram,
-		Endpoint:    r.endpoint,
-		IP:          r.ip.String(),
-		SeenAs:      optString(r.exit.loc),
-		Node:        optString(r.exit.colo),
-		NodeCity:    optString(r.exit.coloCity),
-		NodeCountry: optString(r.exit.coloISO),
-		PingMS:      optMS(r.epPing),
-		Measured:    r.measured,
-		Torn:        r.ok && !r.durable,
+		TelegramDCCount:   r.telegramDCCount,
+		TelegramDCReplies: r.telegramDCReplies,
+		Telegram:          r.telegram,
+		Endpoint:          r.endpoint,
+		IP:                r.ip.String(),
+		SeenAs:            optString(r.exit.loc),
+		Node:              optString(r.exit.colo),
+		NodeCity:          optString(r.exit.coloCity),
+		NodeCountry:       optString(r.exit.coloISO),
+		PingMS:            optMS(r.epPing),
+		Measured:          r.measured,
+		Torn:              r.ok && !r.durable,
 	}
 	if ap, err := netip.ParseAddrPort(r.endpoint); err == nil {
 		ep.IP, ep.Port = ap.Addr().String(), int(ap.Port())
@@ -179,6 +184,7 @@ func RenderJSONReport(report core.ScanReport, scan core.ScanOptions) (string, er
 	if scan.CheckTelegram {
 		result.Schema = androidSchemaURL
 	}
+	var working []endpointResult
 	for _, saved := range report.Results {
 		if !saved.Working {
 			continue
@@ -188,9 +194,11 @@ func RenderJSONReport(report core.ScanReport, scan core.ScanOptions) (string, er
 		if city == saved.Country {
 			city = ""
 		}
-		ep := toJSONEndpoint(endpointResult{
-			telegram: saved.Telegram,
-			endpoint: saved.Endpoint,
+		row := endpointResult{
+			telegramDCCount:   saved.TelegramDCCount,
+			telegramDCReplies: saved.TelegramDCReplies,
+			telegram:          saved.Telegram,
+			endpoint:          saved.Endpoint,
 			exit: metaResult{
 				loc:      jsonReportCode(saved.Region, 2),
 				colo:     node,
@@ -204,7 +212,8 @@ func RenderJSONReport(report core.ScanReport, scan core.ScanOptions) (string, er
 			measured: scan.TunnelPingCount > 0 || saved.TunnelPingMS > 0 || saved.LossPercent > 0 || !saved.Durable,
 			ok:       true,
 			durable:  saved.Durable,
-		})
+		}
+		ep := toJSONEndpoint(row)
 		if ep.Port == 0 {
 			return "", fmt.Errorf("invalid report endpoint %q", saved.Endpoint)
 		}
@@ -212,8 +221,18 @@ func RenderJSONReport(report core.ScanReport, scan core.ScanOptions) (string, er
 			result.Torn = append(result.Torn, ep)
 			continue
 		}
+		working = append(working, row)
+	}
+	if scan.CheckTelegram {
+		sort.SliceStable(working, func(i, j int) bool { return lessByTelegram(working[i], working[j]) })
+	}
+	for _, row := range working {
+		ep := toJSONEndpoint(row)
 		result.Working = append(result.Working, ep)
-		key := node
+		if scan.CheckTelegram && row.telegramCount() <= 0 {
+			continue
+		}
+		key := row.exit.colo
 		if scan.SweepPorts != "" {
 			key = ep.Endpoint
 		}
@@ -223,8 +242,8 @@ func RenderJSONReport(report core.ScanReport, scan core.ScanOptions) (string, er
 		}
 	}
 	result.WorkingCount = len(result.Working)
-	if result.WorkingCount > 0 {
-		result.Best = &result.Working[0].Endpoint
+	if len(result.Picks) > 0 {
+		result.Best = &result.Picks[0].Endpoint
 	}
 	var out bytes.Buffer
 	if err := writePrettyJSONResult(&out, result); err != nil {

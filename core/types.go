@@ -75,19 +75,21 @@ type ScanOptions struct {
 }
 
 type EndpointResult struct {
-	Telegram       *bool   `json:"telegram,omitempty"`
-	Endpoint       string  `json:"endpoint"`
-	ExitIP         string  `json:"exitIp,omitempty"`
-	Region         string  `json:"region,omitempty"`
-	Node           string  `json:"node,omitempty"`
-	Country        string  `json:"country,omitempty"`
-	NodeLocation   string  `json:"nodeLocation,omitempty"`
-	EndpointPingMS float64 `json:"endpointPingMs,omitempty"`
-	TunnelPingMS   float64 `json:"tunnelPingMs,omitempty"`
-	LossPercent    float64 `json:"lossPercent,omitempty"`
-	SpeedMbps      float64 `json:"speedMbps,omitempty"`
-	Working        bool    `json:"working"`
-	Durable        bool    `json:"durable"`
+	TelegramDCReplies []bool  `json:"telegramDcReplies,omitempty"`
+	TelegramDCCount   *int    `json:"telegramDcCount,omitempty"`
+	Telegram          *bool   `json:"telegram,omitempty"`
+	Endpoint          string  `json:"endpoint"`
+	ExitIP            string  `json:"exitIp,omitempty"`
+	Region            string  `json:"region,omitempty"`
+	Node              string  `json:"node,omitempty"`
+	Country           string  `json:"country,omitempty"`
+	NodeLocation      string  `json:"nodeLocation,omitempty"`
+	EndpointPingMS    float64 `json:"endpointPingMs,omitempty"`
+	TunnelPingMS      float64 `json:"tunnelPingMs,omitempty"`
+	LossPercent       float64 `json:"lossPercent,omitempty"`
+	SpeedMbps         float64 `json:"speedMbps,omitempty"`
+	Working           bool    `json:"working"`
+	Durable           bool    `json:"durable"`
 }
 
 type ScanReport struct {

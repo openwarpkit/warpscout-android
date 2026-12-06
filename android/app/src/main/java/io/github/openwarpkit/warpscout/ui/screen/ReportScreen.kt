@@ -87,8 +87,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -123,6 +128,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import io.github.openwarpkit.warpscout.core.telegramDcCount
+import io.github.openwarpkit.warpscout.core.telegramDcReplies
 
 internal data class ReportEndpoint(
     val endpoint: String,
@@ -136,7 +143,9 @@ internal data class ReportEndpoint(
     val speedMbps: Double,
     val working: Boolean,
     val durable: Boolean,
-    val telegram: Boolean? = null
+    val telegram: Boolean? = null,
+    val telegramDcCount: Int? = null,
+    val telegramDcReplies: List<Boolean>? = null
 )
 
 internal enum class ReportColumn(val label: Int, val width: Dp) {
@@ -221,7 +230,6 @@ fun ReportScreen(
     var menuOrigin by rememberSaveable(historyId) { mutableStateOf(ReportPage.Overview) }
     var detailIndex by rememberSaveable(historyId) { mutableIntStateOf(0) }
     var nodeKey by rememberSaveable(historyId) { mutableStateOf("") }
-    var byNode by rememberSaveable(historyId) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var formatMenu by remember { mutableStateOf(false) }
     var pendingFormat by rememberSaveable { mutableStateOf<String?>(null) }
@@ -248,7 +256,8 @@ fun ReportScreen(
 
     val results = remember(item?.resultJson) { parseReport(item?.resultJson.orEmpty()) }
     val options = remember(item?.optionsJson) { parseStoredScanOptions(item?.optionsJson.orEmpty()) }
-    val best = remember(results, options) { bestEndpointsByNode(results, options.bestBy, options.sweepPorts) }
+    var byNode by rememberSaveable(historyId) { mutableStateOf(false) }
+    val best = remember(results, options) { bestEndpointsByNode(results, options.bestBy, options.sweepPorts, options.checkTelegram) }
     val pager = rememberPagerState(pageCount = { best.size })
     val selected = best.getOrNull(pager.currentPage)
     val formats = remember(item?.protocol, options) {
@@ -256,10 +265,13 @@ fun ReportScreen(
     }
     var chosenFormat by rememberSaveable(historyId) { mutableStateOf<String?>(null) }
     val format = chosenFormat?.takeIf(formats::contains) ?: formats.first()
-    val groups = remember(results) { results.indices.groupBy { results[it].node } }
-    val nodeSummaries = remember(groups, results, options.bestBy) {
-        val comparator = compareBy<ReportEndpoint> { !it.working || !it.durable }
-            .thenComparator { a, b -> compareBestEndpoints(a, b, options.bestBy) }
+    val rankedIndices = remember(results, options.checkTelegram) {
+        if (options.checkTelegram) results.indices.sortedWith(compareBy(telegramRanking) { results[it] })
+        else results.indices.toList()
+    }
+    val groups = remember(rankedIndices, results) { rankedIndices.groupBy { results[it].node } }
+    val nodeSummaries = remember(groups, results, options) {
+        val comparator = if (options.checkTelegram) telegramRanking else endpointRanking(options.bestBy)
         groups.map { (node, indices) -> node to indices.map(results::get).minWith(comparator) }
     }
     val working = remember(results) { results.count { it.working && it.durable } }
@@ -279,10 +291,10 @@ fun ReportScreen(
     var sortColumn by rememberSaveable(historyId) { mutableStateOf<ReportColumn?>(null) }
     var direction by rememberSaveable(historyId) { mutableStateOf(ReportSortDirection.Ascending) }
     val columns = remember(results, options.checkTelegram, hideEmpty) {
-        visibleReportColumns(results, hideEmpty, options.checkTelegram || results.any { it.telegram != null })
+        visibleReportColumns(results, hideEmpty, options.checkTelegram || results.any { it.hasTelegramResult })
     }
-    val sorted = remember(results, sortColumn, direction) {
-        sortReportResults(results, sortColumn?.let { ReportSort(it, direction) })
+    val sorted = remember(results, rankedIndices, sortColumn, direction) {
+        sortReportResults(rankedIndices.map(results::get), sortColumn?.let { ReportSort(it, direction) })
     }
     val imageTitle = stringResource(R.string.report_image_title)
     val imageMetadata = listOf(
@@ -294,8 +306,6 @@ fun ReportScreen(
     val workingLabel = stringResource(R.string.status_working)
     val tornLabel = stringResource(R.string.status_torn_down)
     val failedLabel = stringResource(R.string.status_failed)
-    val yes = stringResource(R.string.telegram_yes)
-    val no = stringResource(R.string.telegram_no)
     fun imageDocument() = ReportImageDocument(
         historyId = historyId,
         title = imageTitle,
@@ -303,7 +313,7 @@ fun ReportScreen(
         columns = columns.mapIndexed { index, col -> ReportImageColumn(columnLabels[index], (col.width.value * 2f).roundToInt()) },
         rows = sorted.map { endpoint ->
             ReportImageRow(
-                columns.map { col -> reportImageValue(endpoint, col, workingLabel, tornLabel, failedLabel, yes, no) },
+                columns.map { col -> reportImageValue(endpoint, col, workingLabel, tornLabel, failedLabel) },
                 when {
                     !endpoint.working -> ReportImageRowStyle.Failed
                     endpoint.durable -> ReportImageRowStyle.Working
@@ -444,7 +454,7 @@ fun ReportScreen(
                         LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             item { Text(nodeKey.ifBlank { "-" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 16.dp)) }
                             items(indices) { index ->
-                                ResultRow(results[index], options.bestBy) { showEndpoint(index) }
+                                ResultRow(results[index], options.bestBy, showTelegram = options.checkTelegram) { showEndpoint(index) }
                             }
                         }
                     }
@@ -464,7 +474,7 @@ fun ReportScreen(
                                 HorizontalPager(state = pager, pageSpacing = 16.dp,
                                     key = { index -> "${best[index].node}/${best[index].endpoint}" }, modifier = Modifier.fillMaxWidth()) { index ->
                                     val endpoint = best[index]
-                                    BestAddressCard(endpoint, index, best.size,
+                                    BestAddressCard(endpoint, index, best.size, options.checkTelegram,
                                         previous = { scope.launch { pager.animateScrollToPage((index - 1 + best.size) % best.size) } },
                                         next = { scope.launch { pager.animateScrollToPage((index + 1) % best.size) } },
                                         onClick = { showEndpoint(results.indexOf(endpoint)) })
@@ -502,8 +512,8 @@ fun ReportScreen(
                                 }
                             }
                         } else {
-                            itemsIndexed(results) { index, endpoint ->
-                                ResultRow(endpoint, options.bestBy) { showEndpoint(index) }
+                            items(rankedIndices) { index ->
+                                ResultRow(results[index], options.bestBy, showTelegram = options.checkTelegram) { showEndpoint(index) }
                             }
                         }
                     }
@@ -857,7 +867,7 @@ internal fun scanSettingsCopyText(title: String, settings: List<DisplayScanSetti
 
 @Composable
 private fun BestAddressCard(
-    endpoint: ReportEndpoint, index: Int, count: Int, previous: () -> Unit, next: () -> Unit, onClick: () -> Unit
+    endpoint: ReportEndpoint, index: Int, count: Int, showTelegram: Boolean, previous: () -> Unit, next: () -> Unit, onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick, modifier = Modifier.fillMaxWidth(),
@@ -897,6 +907,7 @@ private fun BestAddressCard(
                 EndpointMetric(stringResource(R.string.endpoint_ping), formatLatency(endpoint.endpointPingMs))
                 EndpointMetric(stringResource(R.string.loss), formatPercent(endpoint.lossPercent, endpoint.tunnelPingMs > 0))
                 EndpointMetric(stringResource(R.string.speed), formatSpeed(endpoint.speedMbps))
+                if (showTelegram) EndpointMetric(stringResource(R.string.telegram), endpoint.telegramLabel())
             }
         }
     }
@@ -937,9 +948,9 @@ internal fun ConfigSplitButton(format: String, enabled: Boolean, download: () ->
 }
 
 @Composable
-private fun ResultRow(
+internal fun ResultRow(
     endpoint: ReportEndpoint, bestBy: String,
-    titleOverride: String? = null, onClick: () -> Unit
+    titleOverride: String? = null, showTelegram: Boolean = false, onClick: () -> Unit
 ) {
     val color = when {
         !endpoint.working -> MaterialTheme.colorScheme.error
@@ -963,22 +974,27 @@ private fun ResultRow(
                     else -> R.string.status_torn_down
                 }), style = MaterialTheme.typography.labelSmall, color = color)
             }
-            val metric = if (bestBy == "speed") formatSpeed(endpoint.speedMbps) else formatLatency(endpoint.endpointPingMs)
-            Text(metric, style = MaterialTheme.typography.labelMedium)
+            if (showTelegram) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(endpoint.telegramLabel(), style = MaterialTheme.typography.labelMedium)
+                    Text(formatLatency(endpoint.rankingPing), style = MaterialTheme.typography.labelSmall)
+                }
+            } else {
+                val metric = if (bestBy == "speed") formatSpeed(endpoint.speedMbps) else formatLatency(endpoint.endpointPingMs)
+                Text(metric, style = MaterialTheme.typography.labelMedium)
+            }
             Icon(Icons.Outlined.ChevronRight, null, modifier = Modifier.size(18.dp))
         }
     }
 }
 
 @Composable
-private fun EndpointDetails(endpoint: ReportEndpoint, columns: List<ReportColumn>, format: String, enabled: Boolean, download: () -> Unit, choose: () -> Unit) {
+internal fun EndpointDetails(endpoint: ReportEndpoint, columns: List<ReportColumn>, format: String, enabled: Boolean, download: () -> Unit, choose: () -> Unit) {
     val context = LocalContext.current
     val copy = stringResource(R.string.report_endpoint)
     val working = stringResource(R.string.status_working)
     val torn = stringResource(R.string.status_torn_down)
     val failed = stringResource(R.string.status_failed)
-    val yes = stringResource(R.string.telegram_yes)
-    val no = stringResource(R.string.telegram_no)
     val metrics = listOf(ReportColumn.EndpointPing, ReportColumn.TunnelPing, ReportColumn.Loss, ReportColumn.Speed,
         ReportColumn.Telegram, ReportColumn.Region, ReportColumn.Node, ReportColumn.NodeLocation, ReportColumn.Status).filter(columns::contains)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1007,12 +1023,59 @@ private fun EndpointDetails(endpoint: ReportEndpoint, columns: List<ReportColumn
             }
             Spacer(Modifier.height(16.dp))
         }
-        items(metrics) { col ->
+        items(metrics, key = { it.name }) { col ->
+            if (col == ReportColumn.Telegram && endpoint.hasTelegramResult) {
+                TelegramDetailsRow(endpoint)
+                return@items
+            }
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(col.label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(reportImageValue(endpoint, col, working, torn, failed, yes, no), Modifier.weight(1f), textAlign = TextAlign.End)
+                    Text(reportImageValue(endpoint, col, working, torn, failed), Modifier.weight(1f), textAlign = TextAlign.End)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelegramDetailsRow(endpoint: ReportEndpoint) {
+    var expanded by rememberSaveable(endpoint.endpoint) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainerLow, shape = RoundedCornerShape(12.dp)) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = !expanded }
+                    .semantics {
+                        if (expanded) collapse { expanded = false; true }
+                        else expand { expanded = true; true }
+                    }
+                    .heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.telegram), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant)
+                Text(endpoint.telegramLabel(), style = MaterialTheme.typography.bodyMedium)
+                Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp).rotate(if (expanded) 180f else 0f))
+            }
+            if (expanded) {
+                val replies = endpoint.telegramDcReplies
+                if (replies == null) {
+                    Text(stringResource(R.string.telegram_dc_details_unavailable),
+                        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                } else {
+                    replies.forEachIndexed { index, replied ->
+                        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.telegram_dc_number, index + 1), Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(if (replied) R.string.telegram_dc_responded else R.string.telegram_dc_no_response),
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }
@@ -1039,8 +1102,6 @@ internal fun DetailedReportTable(
     val working = stringResource(R.string.status_working)
     val torn = stringResource(R.string.status_torn_down)
     val failed = stringResource(R.string.status_failed)
-    val yes = stringResource(R.string.telegram_yes)
-    val no = stringResource(R.string.telegram_no)
     val colors = MaterialTheme.colorScheme
     if (panels.isEmpty()) return
     val currentPage = pager.currentPage.coerceIn(panels.indices)
@@ -1095,7 +1156,7 @@ internal fun DetailedReportTable(
                         Surface(onClick = { onRow(endpoint) }, color = colors.surfaceContainerLow, shape = RoundedCornerShape(9.dp)) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 59.dp), verticalAlignment = Alignment.CenterVertically) {
                                 visible.forEach { col ->
-                                    Text(reportImageValue(endpoint, col, working, torn, failed, yes, no),
+                                    Text(reportImageValue(endpoint, col, working, torn, failed),
                                         Modifier.weight(if (col == ReportColumn.Endpoint) 1.65f else 1f).padding(horizontal = 8.dp, vertical = 6.dp),
                                         fontFamily = if (col == ReportColumn.Endpoint) FontFamily.Monospace else FontFamily.Default,
                                         style = MaterialTheme.typography.bodySmall)
@@ -1138,17 +1199,32 @@ private fun PlainReport(result: Result<TextDocument>?, enabled: Boolean) {
 internal fun bestEndpointsByNode(
     results: List<ReportEndpoint>,
     bestBy: String = "ping",
-    sweepPorts: String = ""
-): List<ReportEndpoint> =
-    results
+    sweepPorts: String = "",
+    checkTelegram: Boolean = false
+): List<ReportEndpoint> {
+    val ranking = if (checkTelegram) telegramRanking else endpointRanking(bestBy)
+    return results
         .asSequence()
         .filter { it.working && it.durable && it.endpoint.isNotBlank() }
+        .filter { !checkTelegram || (it.telegramDcCount ?: 0) > 0 }
         .groupBy { if (sweepPorts.isNotEmpty()) it.endpoint else it.node.ifBlank { "-" } }
         .values
-        .mapNotNull { group ->
-            group.minWithOrNull { first, second -> compareBestEndpoints(first, second, bestBy) }
-        }
-        .sortedWith { first, second -> compareBestEndpoints(first, second, bestBy) }
+        .map { group -> group.minWith(ranking) }
+        .sortedWith(ranking)
+}
+
+private val ReportEndpoint.hasTelegramResult get() = telegramDcCount != null || telegram != null
+private val ReportEndpoint.rankingPing get() = tunnelPingMs.takeIf { it > 0 } ?: endpointPingMs
+
+internal val telegramRanking = compareBy<ReportEndpoint> { !it.working || !it.durable }
+    .thenByDescending { it.telegramDcCount ?: -1 }
+    .thenBy { it.rankingPing.takeIf { ping -> ping > 0 } ?: Double.POSITIVE_INFINITY }
+    .thenBy { it.lossPercent }
+    .thenByDescending { it.speedMbps }
+    .thenBy { it.endpoint }
+
+private fun endpointRanking(bestBy: String) = compareBy<ReportEndpoint> { !it.working || !it.durable }
+    .thenComparator { a, b -> compareBestEndpoints(a, b, bestBy) }
 
 private fun compareBestEndpoints(first: ReportEndpoint, second: ReportEndpoint, bestBy: String): Int {
     if (bestBy == "speed") {
@@ -1175,7 +1251,7 @@ private fun EndpointMetric(label: String, value: String) {
 internal fun visibleReportColumns(
     results: List<ReportEndpoint>,
     hideEmptyColumns: Boolean,
-    checkTelegram: Boolean = results.any { it.telegram != null }
+    checkTelegram: Boolean = results.any { it.hasTelegramResult }
 ): List<ReportColumn> {
     val columns = ReportColumn.entries.filter { it != ReportColumn.Telegram || checkTelegram }
     if (!hideEmptyColumns) return columns
@@ -1206,7 +1282,7 @@ internal fun nextReportSort(current: ReportSort?, column: ReportColumn): ReportS
         ReportColumn.EndpointPing,
         ReportColumn.TunnelPing,
         ReportColumn.Loss,
-        ReportColumn.Speed -> ReportSortDirection.Descending
+        ReportColumn.Speed, ReportColumn.Telegram -> ReportSortDirection.Descending
         else -> ReportSortDirection.Ascending
     }
     return ReportSort(column, direction)
@@ -1233,7 +1309,7 @@ internal fun sortReportResults(
 }
 
 private fun ReportEndpoint.hasData(column: ReportColumn): Boolean = when (column) {
-    ReportColumn.Telegram -> telegram != null
+    ReportColumn.Telegram -> telegramDcCount != null
     ReportColumn.Status, ReportColumn.Endpoint -> true
     ReportColumn.EndpointPing -> endpointPingMs > 0
     ReportColumn.TunnelPing, ReportColumn.Loss -> tunnelPingMs > 0
@@ -1244,7 +1320,7 @@ private fun ReportEndpoint.hasData(column: ReportColumn): Boolean = when (column
 }
 
 private fun ReportEndpoint.compareColumn(other: ReportEndpoint, column: ReportColumn): Int = when (column) {
-    ReportColumn.Telegram -> compareValues(telegram, other.telegram)
+    ReportColumn.Telegram -> compareValues(telegramDcCount, other.telegramDcCount)
     ReportColumn.Status -> statusKey().compareTo(other.statusKey(), ignoreCase = true)
     ReportColumn.Endpoint -> endpoint.compareTo(other.endpoint, ignoreCase = true)
     ReportColumn.EndpointPing -> endpointPingMs.compareTo(other.endpointPingMs)
@@ -1267,6 +1343,8 @@ internal fun parseReport(json: String): List<ReportEndpoint> {
     val results = runCatching { JSONObject(json).optJSONArray("results") }.getOrNull() ?: return emptyList()
     return (0 until results.length()).mapNotNull { index ->
         results.optJSONObject(index)?.let {
+            val telegramCount = it.telegramDcCount()
+            val dcReplies = it.telegramDcReplies(telegramCount)
             ReportEndpoint(
                 endpoint = it.optString("endpoint"),
                 region = it.optString("region"),
@@ -1279,7 +1357,9 @@ internal fun parseReport(json: String): List<ReportEndpoint> {
                 speedMbps = measurementOrZero(it.optDouble("speedMbps")),
                 working = it.optBoolean("working"),
                 durable = it.optBoolean("durable"),
-                telegram = it.opt("telegram") as? Boolean
+                telegram = it.opt("telegram") as? Boolean,
+                telegramDcCount = telegramCount ?: dcReplies?.count { replied -> replied },
+                telegramDcReplies = dcReplies
             )
         }
     }
@@ -1310,11 +1390,9 @@ private fun reportImageValue(
     column: ReportColumn,
     workingLabel: String,
     tornDownLabel: String,
-    failedLabel: String,
-    yesLabel: String,
-    noLabel: String
+    failedLabel: String
 ): String = when (column) {
-    ReportColumn.Telegram -> telegramLabel(result.telegram, yesLabel, noLabel)
+    ReportColumn.Telegram -> result.telegramLabel()
     ReportColumn.Status -> when {
         !result.working -> failedLabel
         result.durable -> workingLabel
@@ -1330,8 +1408,8 @@ private fun reportImageValue(
     ReportColumn.Speed -> formatSpeed(result.speedMbps)
 }
 
-private fun telegramLabel(value: Boolean?, yes: String, no: String): String = when (value) {
-    true -> yes
-    false -> no
-    null -> "-"
+internal fun ReportEndpoint.telegramLabel(): String = when {
+    telegramDcCount != null -> "$telegramDcCount / 5"
+    telegram == false -> "< 5 / 5"
+    else -> "-"
 }

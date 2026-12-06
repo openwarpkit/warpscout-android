@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -17,31 +18,26 @@ var telegramDCs = [...]string{
 	"149.154.167.91:443", "91.108.56.130:443",
 }
 
-func telegramAvailable(ctx context.Context, timeout time.Duration, dial func(context.Context, string, string) (net.Conn, error)) bool {
+func probeTelegramDCs(ctx context.Context, timeout time.Duration, dial func(context.Context, string, string) (net.Conn, error)) []bool {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	results := make(chan bool, len(telegramDCs))
-	for _, address := range telegramDCs {
-		go func() {
+	replies := make([]bool, len(telegramDCs))
+	var probes sync.WaitGroup
+	for index, address := range telegramDCs {
+		probes.Go(func() {
 			conn, err := dial(ctx, "tcp", address)
 			if err != nil {
-				results <- false
 				return
 			}
 			defer conn.Close()
 			stop := context.AfterFunc(ctx, func() { conn.Close() })
 			defer stop()
 			deadline, _ := ctx.Deadline()
-			results <- conn.SetDeadline(deadline) == nil && telegramProbe(conn)
-		}()
+			replies[index] = conn.SetDeadline(deadline) == nil && telegramProbe(conn)
+		})
 	}
-	available := true
-	for range telegramDCs {
-		if !<-results {
-			available = false
-		}
-	}
-	return available
+	probes.Wait()
+	return replies
 }
 
 func telegramProbe(conn net.Conn) bool {

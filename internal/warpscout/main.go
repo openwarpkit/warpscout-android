@@ -554,9 +554,17 @@ func runScan(ctx context.Context, opts options, run protoRun, ips []netip.Addr, 
 				r.tunPing, r.loss, r.measured, r.durable = rtt, loss, true, !torn
 			}
 			if opts.checkTelegram && r.durable && ctx.Err() == nil {
-				available := telegramAvailable(ctx, timeout, tn.stack().tnet.DialContext)
+				replies := probeTelegramDCs(ctx, timeout, tn.stack().tnet.DialContext)
 				if ctx.Err() == nil {
-					r.telegram = &available
+					count := 0
+					for _, replied := range replies {
+						if replied {
+							count++
+						}
+					}
+					r.telegramDCReplies = replies
+					r.telegramDCCount = &count
+					r.telegram = new(count == len(telegramDCs))
 				}
 			}
 			// Host ICMP measures the direct path, which a nested run does not take;

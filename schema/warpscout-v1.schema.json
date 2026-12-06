@@ -136,6 +136,18 @@
         },
         "telegram": {
           "type": "boolean"
+        },
+        "telegram_dc_replies": {
+          "type": "array",
+          "description": "Reply status for DC 1 through DC 5, in that order",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": { "type": "boolean" }
+        },
+        "telegram_dc_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
         }
       }
     },

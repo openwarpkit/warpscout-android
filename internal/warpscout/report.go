@@ -48,17 +48,19 @@ const (
 )
 
 type endpointResult struct {
-	telegram *bool
-	ip       netip.Addr
-	endpoint string
-	exit     metaResult
-	epPing   time.Duration // host ICMP ping to the bare IP, no tunnel involved
-	tunPing  time.Duration // in-tunnel RTT to pingTarget, valid only when measured
-	loss     float32       // in-tunnel packet loss 0..1, valid only when measured
-	speed    float64       // in-tunnel download Mbit/s (-speed), 0 when not measured
-	measured bool          // tunPing/loss were sampled (-tun-ping)
-	ok       bool
-	durable  bool
+	telegramDCReplies []bool
+	telegramDCCount   *int
+	telegram          *bool
+	ip                netip.Addr
+	endpoint          string
+	exit              metaResult
+	epPing            time.Duration // host ICMP ping to the bare IP, no tunnel involved
+	tunPing           time.Duration // in-tunnel RTT to pingTarget, valid only when measured
+	loss              float32       // in-tunnel packet loss 0..1, valid only when measured
+	speed             float64       // in-tunnel download Mbit/s (-speed), 0 when not measured
+	measured          bool          // tunPing/loss were sampled (-tun-ping)
+	ok                bool
+	durable           bool
 }
 
 func (r endpointResult) sortPing() time.Duration {
@@ -267,6 +269,9 @@ var bestBy = bestKeyPing
 // Loss before ping, mirroring CloudflareWarpSpeedTest. Unmeasured endpoints
 // carry loss 0, so without -tun-ping this degrades to ping-only ordering.
 func lessByLossRTT(a, b endpointResult) bool {
+	if a.telegramDCCount != nil || b.telegramDCCount != nil {
+		return lessByTelegram(a, b)
+	}
 	if bestBy == bestKeySpeed && a.speed != b.speed {
 		return a.speed > b.speed // unmeasured is 0, so it sinks
 	}
@@ -275,6 +280,39 @@ func lessByLossRTT(a, b endpointResult) bool {
 	}
 	if a.sortPing() != b.sortPing() {
 		return lessDur(a.sortPing(), b.sortPing())
+	}
+	return a.endpoint < b.endpoint
+}
+
+func (r endpointResult) telegramCount() int {
+	if r.telegramDCCount != nil {
+		return *r.telegramDCCount
+	}
+	if r.telegram != nil && *r.telegram {
+		return len(telegramDCs)
+	}
+	return -1
+}
+
+func lessByTelegram(a, b endpointResult) bool {
+	if a.telegramCount() != b.telegramCount() {
+		return a.telegramCount() > b.telegramCount()
+	}
+	ap, bp := a.tunPing, b.tunPing
+	if ap <= 0 {
+		ap = a.epPing
+	}
+	if bp <= 0 {
+		bp = b.epPing
+	}
+	if ap != bp {
+		return lessDur(ap, bp)
+	}
+	if a.loss != b.loss {
+		return a.loss < b.loss
+	}
+	if a.speed != b.speed {
+		return a.speed > b.speed
 	}
 	return a.endpoint < b.endpoint
 }

@@ -67,18 +67,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 internal object CreateConfigFile : ActivityResultContract<String, Uri?>() {
-    private val plain = ActivityResultContracts.CreateDocument("text/plain")
     private val json = ActivityResultContracts.CreateDocument("application/json")
-    private val vpn = ActivityResultContracts.CreateDocument("application/octet-stream")
+    private val config = ActivityResultContracts.CreateDocument("application/octet-stream")
 
     override fun createIntent(context: Context, input: String): Intent =
         when (input.substringAfterLast('.')) {
             "json" -> json
-            "vpn" -> vpn
-            else -> plain
+            else -> config
         }.createIntent(context, input)
 
-    override fun parseResult(resultCode: Int, intent: Intent?): Uri? = plain.parseResult(resultCode, intent)
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? = config.parseResult(resultCode, intent)
 }
 
 @Composable

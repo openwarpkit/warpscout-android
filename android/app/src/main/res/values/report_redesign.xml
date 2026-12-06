@@ -2,4 +2,8 @@
     <string name="download_configuration">Download configuration</string>
     <string name="by_endpoint">By endpoint</string>
     <string name="by_node">By node</string>
+    <string name="telegram_dc_number" translatable="false">DC %1$d</string>
+    <string name="telegram_dc_responded">Responded</string>
+    <string name="telegram_dc_no_response">No response</string>
+    <string name="telegram_dc_details_unavailable">This report doesn’t show which DCs responded.</string>
 </resources>

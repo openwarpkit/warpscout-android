@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.CoreBridge
 import io.github.openwarpkit.warpscout.core.parseStoredScanOptions
+import io.github.openwarpkit.warpscout.core.telegramDcCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -93,8 +94,9 @@ class ExportManager @Inject constructor(
 
     suspend fun renderConfig(item: HistoryEntity, format: String, selectedEndpoint: String? = null): ConfigDocument = withContext(Dispatchers.IO) {
         val report = item.resultJson?.let(::JSONObject) ?: error("Scan result is unavailable")
-        val endpoint = selectExportEndpoint(report, item.bestEndpoint, selectedEndpoint) ?: error("Working endpoint is unavailable")
         val options = JSONObject(item.optionsJson.ifBlank { "{}" })
+        val endpoint = selectExportEndpoint(report, item.bestEndpoint, selectedEndpoint, options.optBoolean("checkTelegram"))
+            ?: error("Working endpoint is unavailable")
         val account = accountStore.forHistory(options.optInt("profileNumber", 1)) ?: error("WARP account is unavailable")
         val amnezia = format == AMNEZIA_VPN_FORMAT
         val protocol = options.optString("protocol").ifBlank { item.protocol }.lowercase()
@@ -127,7 +129,11 @@ class ExportManager @Inject constructor(
 
     suspend fun shareConfig(document: ConfigDocument) {
         val uri = write(document.fileName, document.content, uniqueDirectory = true)
-        val type = if (document.format == "usque") "application/json" else "text/plain"
+        val type = when {
+            document.fileName.endsWith(".conf") -> "application/octet-stream"
+            document.format == "usque" -> "application/json"
+            else -> "text/plain"
+        }
         share(document.fileName, uri, type)
     }
 
@@ -207,7 +213,7 @@ class ExportManager @Inject constructor(
     private data class ExportedFile(val fileName: String, val uri: Uri)
 }
 
-internal fun selectExportEndpoint(report: JSONObject, preferred: String?, selected: String?): JSONObject? {
+internal fun selectExportEndpoint(report: JSONObject, preferred: String?, selected: String?, checkTelegram: Boolean = false): JSONObject? {
     val results = report.optJSONArray("results") ?: return null
     var fallback: JSONObject? = null
     for (index in 0 until results.length()) {
@@ -215,6 +221,7 @@ internal fun selectExportEndpoint(report: JSONObject, preferred: String?, select
         if (!result.optBoolean("working") || !result.optBoolean("durable")) continue
         val address = result.optString("endpoint")
         if (address.isBlank()) continue
+        if (selected == null && checkTelegram && (result.telegramDcCount() ?: 0) <= 0) continue
         if (address == (selected ?: preferred)) return result
         if (fallback == null && selected == null) fallback = result
     }

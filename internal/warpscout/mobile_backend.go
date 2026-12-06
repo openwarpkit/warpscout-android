@@ -759,18 +759,20 @@ func mobileEndpoint(result endpointResult) core.EndpointResult {
 		location = country
 	}
 	return core.EndpointResult{
-		Telegram:       result.telegram,
-		Endpoint:       result.endpoint,
-		Region:         region,
-		Node:           node,
-		Country:        country,
-		NodeLocation:   location,
-		EndpointPingMS: durationMilliseconds(result.epPing),
-		TunnelPingMS:   durationMilliseconds(result.tunPing),
-		LossPercent:    float64(result.loss) * 100,
-		SpeedMbps:      result.speed,
-		Working:        result.ok,
-		Durable:        result.durable,
+		TelegramDCCount:   result.telegramDCCount,
+		TelegramDCReplies: result.telegramDCReplies,
+		Telegram:          result.telegram,
+		Endpoint:          result.endpoint,
+		Region:            region,
+		Node:              node,
+		Country:           country,
+		NodeLocation:      location,
+		EndpointPingMS:    durationMilliseconds(result.epPing),
+		TunnelPingMS:      durationMilliseconds(result.tunPing),
+		LossPercent:       float64(result.loss) * 100,
+		SpeedMbps:         result.speed,
+		Working:           result.ok,
+		Durable:           result.durable,
 	}
 }
 
@@ -884,15 +886,17 @@ func (e *mobileEmitter) Emit(message tea.Msg) {
 		event.Completed = e.completed
 	case foundMsg:
 		endpoint := core.EndpointResult{
-			Telegram:       value.result.telegram,
-			Endpoint:       value.endpoint,
-			Region:         value.exit,
-			Node:           value.colo,
-			EndpointPingMS: durationMilliseconds(value.epPing),
-			TunnelPingMS:   durationMilliseconds(value.tunPing),
-			LossPercent:    float64(value.loss) * 100,
-			Working:        true,
-			Durable:        !value.torn,
+			TelegramDCCount:   value.result.telegramDCCount,
+			TelegramDCReplies: value.result.telegramDCReplies,
+			Telegram:          value.result.telegram,
+			Endpoint:          value.endpoint,
+			Region:            value.exit,
+			Node:              value.colo,
+			EndpointPingMS:    durationMilliseconds(value.epPing),
+			TunnelPingMS:      durationMilliseconds(value.tunPing),
+			LossPercent:       float64(value.loss) * 100,
+			Working:           true,
+			Durable:           !value.torn,
 		}
 		event.Type = "endpoint"
 		event.Endpoint = &endpoint

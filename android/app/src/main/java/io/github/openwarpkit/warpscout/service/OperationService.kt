@@ -30,10 +30,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import io.github.openwarpkit.warpscout.core.telegramDcCount
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
-internal fun OperationState.withScanReport(report: JSONObject, interrupted: Boolean): OperationState {
+internal fun OperationState.withScanReport(report: JSONObject, interrupted: Boolean, checkTelegram: Boolean = false): OperationState {
     val results = report.optJSONArray("results") ?: return this
     if (interrupted && latestResultJson != null) return this
     var durableCount = 0
@@ -48,7 +49,9 @@ internal fun OperationState.withScanReport(report: JSONObject, interrupted: Bool
         row.optString("node").takeIf(String::isNotBlank)?.let(reportNodes::add)
         if (row.optBoolean("durable")) {
             durableCount++
-            if (best == null) best = row.optString("endpoint").ifBlank { null }
+            if (best == null && (!checkTelegram || (row.telegramDcCount() ?: 0) > 0)) {
+                best = row.optString("endpoint").ifBlank { null }
+            }
         } else {
             tornCount++
         }
@@ -220,7 +223,7 @@ class OperationService : Service() {
 
     private fun acceptScanReport(payload: JSONObject, interrupted: Boolean) {
         val current = operations.state.value
-        val next = current.withScanReport(payload, interrupted)
+        val next = current.withScanReport(payload, interrupted, JSONObject(activePayloadJson).optBoolean("checkTelegram"))
         if (next === current) return
         payload.optString("awgI1").takeIf(String::isNotBlank)?.let { i1 ->
             activePayloadJson = JSONObject(activePayloadJson).put("awgI1", i1).toString()

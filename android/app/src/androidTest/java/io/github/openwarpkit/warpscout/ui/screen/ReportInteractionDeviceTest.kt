@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -45,6 +46,91 @@ import org.junit.Test
 class ReportInteractionDeviceTest {
     @get:Rule val compose = createComposeRule()
     private lateinit var context: Context
+
+    @Test
+    fun tappingTelegramInAddressDetailsShowsEachDcReplyAndCollapsesAgain() {
+        val rows = parseReport("""{"results":[
+            {"endpoint":"new","telegramDcCount":2,"telegramDcReplies":[false,true,false,false,true]},
+            {"endpoint":"old","telegramDcCount":2}, {"endpoint":"unchecked"}
+        ]}""")
+        val selected = mutableStateOf(rows.first())
+        compose.setContent {
+            context = LocalContext.current
+            WarpScoutTheme(dynamicColor = false) {
+                EndpointDetails(selected.value, listOf(ReportColumn.Telegram), "wireguard", true, {}, {})
+            }
+        }
+        val header = compose.onNodeWithText(context.getString(R.string.telegram))
+        fun dc(id: Int) = context.getString(R.string.telegram_dc_number, id)
+        compose.onNodeWithText(dc(1)).assertDoesNotExist()
+        header.performClick()
+        for (id in 1..5) {
+            val status = if (id == 2 || id == 5) R.string.telegram_dc_responded else R.string.telegram_dc_no_response
+            compose.onNode(hasText(dc(id)) and hasText(context.getString(status))).performScrollTo().assertIsDisplayed()
+        }
+        header.performScrollTo().performClick()
+        compose.onNodeWithText(dc(1)).assertDoesNotExist()
+        compose.runOnIdle { selected.value = rows[1] }
+        header.performClick()
+        compose.onNodeWithText(context.getString(R.string.telegram_dc_details_unavailable)).assertIsDisplayed()
+        compose.onNodeWithText(dc(1)).assertDoesNotExist()
+        compose.runOnIdle { selected.value = rows[2] }
+        header.assertHasNoClickAction()
+    }
+
+    @Test
+    fun keepsIndividualDcRepliesAndOnlyInfersUnambiguousHistoricalResults() {
+        val rows = parseReport("""{"results":[
+            {"telegramDcCount":2,"telegramDcReplies":[false,true,false,false,true]},
+            {"telegramDcCount":0}, {"telegram":true}, {"telegramDcCount":3}, {"telegram":false}, {}
+        ]}""")
+        assertEquals(listOf(false, true, false, false, true), rows[0].telegramDcReplies)
+        assertEquals(List(5) { false }, rows[1].telegramDcReplies)
+        assertEquals(List(5) { true }, rows[2].telegramDcReplies)
+        assertTrue(rows.drop(3).all { it.telegramDcReplies == null })
+    }
+
+    @Test
+    fun addressRowShowsTelegramCountAboveLatencyOnlyForCheckedScans() {
+        val endpoint = ReportEndpoint("192.0.2.1:2408", "", "", "", "", 38.0, 25.0, 0.0, 0.0,
+            working = true, durable = true, telegramDcCount = 4)
+        val checked = mutableStateOf(true)
+        compose.setContent {
+            WarpScoutTheme(dynamicColor = false) {
+                ResultRow(endpoint, "ping", showTelegram = checked.value) {}
+            }
+        }
+        val count = compose.onNodeWithText("4 / 5", useUnmergedTree = true)
+        val latency = compose.onNodeWithText(formatLatency(25.0), useUnmergedTree = true)
+        assertTrue(count.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.bottom <=
+            latency.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top)
+        compose.runOnIdle { checked.value = false }
+        count.assertDoesNotExist()
+        compose.onNodeWithText(formatLatency(38.0)).assertIsDisplayed()
+    }
+
+    @Test
+    fun telegramTableShowsCurrentAndHistoricalResultsAndOpensTheSelectedAddress() {
+        val results = parseReport("""{"results":[
+            {"endpoint":"partial","working":true,"durable":true,"telegram":false,"telegramDcCount":4},
+            {"endpoint":"zero","working":true,"durable":true,"telegram":false,"telegramDcCount":0},
+            {"endpoint":"old-full","working":true,"durable":true,"telegram":true},
+            {"endpoint":"old-partial","working":true,"durable":true,"telegram":false},
+            {"endpoint":"unchecked","working":true,"durable":true}
+        ]}""")
+        val rows = results.sortedWith(telegramRanking)
+        assertEquals(listOf("5 / 5", "4 / 5", "0 / 5", "< 5 / 5", "-"), rows.map { it.telegramLabel() })
+        assertEquals("old-full", bestEndpointsByNode(results, checkTelegram = true).single().endpoint)
+        var picked: ReportEndpoint? = null
+        compose.setContent {
+            WarpScoutTheme(dynamicColor = false) {
+                DetailedReportTable(rows, listOf(ReportColumn.Endpoint, ReportColumn.Telegram),
+                    null, ReportSortDirection.Descending, {}, { picked = it }, Modifier.fillMaxSize())
+            }
+        }
+        compose.onNodeWithText("4 / 5").performClick()
+        compose.runOnIdle { assertEquals("partial", picked?.endpoint) }
+    }
 
     @Test
     fun overflowShowsSevenActionsAndCancelDismissesWithoutAnAction() {

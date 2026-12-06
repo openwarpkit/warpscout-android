@@ -151,8 +151,10 @@ func TestJSONMatchesSchema(t *testing.T) {
 		if def == "endpoint" {
 			ep := r.Working[0]
 			ep.Telegram = new(false)
+			ep.TelegramDCCount = new(0)
+			ep.TelegramDCReplies = make([]bool, len(telegramDCs))
 			withTelegram, _ := json.Marshal(ep)
-			if err := json.Unmarshal(withTelegram, &keys); err != nil || keys["telegram"] != false {
+			if err := json.Unmarshal(withTelegram, &keys); err != nil || keys["telegram"] != false || keys["telegram_dc_count"] != float64(0) {
 				t.Fatal("negative Telegram result was not exported")
 			}
 		}

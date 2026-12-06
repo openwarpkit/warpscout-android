@@ -15,6 +15,17 @@ import org.junit.Test
 class AmneziaConfigActionsDeviceTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun savesWireGuardConfigurationsWithTheirConfExtension() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        for (format in listOf("wireguard", "amneziawg")) {
+            val name = io.github.openwarpkit.warpscout.data.configFileName(42, format)
+            val intent = CreateConfigFile.createIntent(context, name)
+            assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
+            assertEquals("application/octet-stream", intent.type)
+            assertEquals("warpscout-$format-42.conf", intent.getStringExtra(Intent.EXTRA_TITLE))
+        }
+    }
+
     @Test fun previewActionsRemainDistinctAndDownloadRequestsAVpnDocument() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val actions = mutableListOf<Int>()
