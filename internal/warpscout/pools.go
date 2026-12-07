@@ -66,7 +66,7 @@ func parseTargets(spec string) ([]netip.Prefix, error) {
 			return nil, err
 		}
 		if len(out) > 0 && out[0].Addr().Is4() != p.Addr().Is4() {
-			return nil, fmt.Errorf("-target mixes IPv4 and IPv6: scan one family per run")
+			return nil, failureWithReason("mixed_ip_versions", fmt.Errorf("-target mixes IPv4 and IPv6: scan one family per run"))
 		}
 		out = append(out, p)
 	}
@@ -85,7 +85,7 @@ func parseTarget(field string) (netip.Prefix, error) {
 		return netip.Prefix{}, fmt.Errorf("-target %q is neither an IP address nor a CIDR prefix", field)
 	}
 	if p.Addr().Is4() && p.Bits() < targetMinBitsV4 {
-		return netip.Prefix{}, fmt.Errorf("-target %s is too wide: use /%d or narrower", field, targetMinBitsV4)
+		return netip.Prefix{}, failureWithReason("subnet_too_large", fmt.Errorf("-target %s is too wide: use /%d or narrower", field, targetMinBitsV4))
 	}
 	return p.Masked(), nil
 }

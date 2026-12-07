@@ -89,5 +89,5 @@ func scanWithI1(ctx context.Context, automatic bool, sink core.EventSink, scan f
 		}
 		return best, nil
 	}
-	return phaseResult{}, fmt.Errorf("no working tunnels found with any of the %d I1 profiles: %w", len(candidates), lastErr)
+	return phaseResult{}, failureWithReason("i1_exhausted", fmt.Errorf("no working tunnels found with any of the %d I1 profiles: %w", len(candidates), lastErr))
 }

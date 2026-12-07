@@ -1,5 +1,8 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.ui.components.OperationErrorCard
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.MaterialTheme
@@ -32,12 +35,5 @@ internal fun ProfileFeedback(viewModel: AppViewModel) {
     val operation by viewModel.operation.collectAsStateWithLifecycle()
     val error by viewModel.accountError.collectAsStateWithLifecycle()
     if (operation.operation == "register") OperationPanel(operation, viewModel::stop, viewModel::dismissOperation)
-    error?.let {
-        val label = when (it) {
-            "duplicate_account" -> R.string.duplicate_account
-            "invalid_account" -> R.string.invalid_account
-            else -> R.string.operation_failed
-        }
-        Text(stringResource(label), color = MaterialTheme.colorScheme.error)
-    }
+    error?.let { OperationErrorCard(AppIssue.resolve(it)) }
 }

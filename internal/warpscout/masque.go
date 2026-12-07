@@ -180,10 +180,10 @@ func registerMasque(ctx context.Context, client *http.Client) (*masqueAccount, e
 	}
 	var first masqueRegResp
 	if err := json.Unmarshal(body, &first); err != nil {
-		return nil, fmt.Errorf("parse masque reg response: %w", err)
+		return nil, failureWithReason("registration_response", fmt.Errorf("parse masque reg response: %w", err))
 	}
 	if first.ID == "" || first.Token == "" {
-		return nil, fmt.Errorf("masque reg response missing id or token")
+		return nil, failureWithReason("registration_response", fmt.Errorf("masque reg response missing id or token"))
 	}
 
 	privDER, pubDER, err := genECKeyPair()
@@ -202,10 +202,10 @@ func registerMasque(ctx context.Context, client *http.Client) (*masqueAccount, e
 	}
 	var enrolled masqueRegResp
 	if err := json.Unmarshal(body, &enrolled); err != nil {
-		return nil, fmt.Errorf("parse masque enrol response: %w", err)
+		return nil, failureWithReason("registration_response", fmt.Errorf("parse masque enrol response: %w", err))
 	}
 	if len(enrolled.Config.Peers) == 0 || enrolled.Config.Peers[0].PublicKey == "" {
-		return nil, fmt.Errorf("masque enrol response missing peer public key")
+		return nil, failureWithReason("registration_response", fmt.Errorf("masque enrol response missing peer public key"))
 	}
 	return &masqueAccount{
 		ID:            first.ID,
@@ -246,23 +246,23 @@ func selfSignedCert(priv *ecdsa.PrivateKey) ([][]byte, error) {
 func (a masqueAccount) tlsConfig() (*tls.Config, error) {
 	privDER, err := base64.StdEncoding.DecodeString(a.PrivateKey)
 	if err != nil {
-		return nil, fmt.Errorf("masque private key: %w", err)
+		return nil, failureWithReason("masque_keys", fmt.Errorf("masque private key: %w", err))
 	}
 	priv, err := x509.ParseECPrivateKey(privDER)
 	if err != nil {
-		return nil, fmt.Errorf("masque private key: %w", err)
+		return nil, failureWithReason("masque_keys", fmt.Errorf("masque private key: %w", err))
 	}
 	block, _ := pem.Decode([]byte(a.PeerPublicKey))
 	if block == nil {
-		return nil, fmt.Errorf("masque peer public key is not PEM")
+		return nil, failureWithReason("masque_keys", fmt.Errorf("masque peer public key is not PEM"))
 	}
 	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
 	if err != nil {
-		return nil, fmt.Errorf("masque peer public key: %w", err)
+		return nil, failureWithReason("masque_keys", fmt.Errorf("masque peer public key: %w", err))
 	}
 	peerPub, ok := parsed.(*ecdsa.PublicKey)
 	if !ok {
-		return nil, fmt.Errorf("masque peer public key is not ECDSA")
+		return nil, failureWithReason("masque_keys", fmt.Errorf("masque peer public key is not ECDSA"))
 	}
 	cert, err := selfSignedCert(priv)
 	if err != nil {

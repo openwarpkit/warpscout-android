@@ -20,7 +20,8 @@ data class ToolSearchResult(
     val status: String,
     val finishedAt: Long,
     val errorCode: String?,
-    val errorMessage: String?
+    val errorMessage: String?,
+    val errorReason: String? = null
 )
 
 data class ToolSearchResults(
@@ -77,6 +78,7 @@ internal fun encodeToolSearchResult(result: ToolSearchResult): String = JSONObje
     .put("finishedAt", result.finishedAt)
     .put("errorCode", result.errorCode)
     .put("errorMessage", result.errorMessage)
+    .put("errorReason", result.errorReason)
     .toString()
 
 internal fun decodeToolSearchResult(value: String): ToolSearchResult? = runCatching {
@@ -88,7 +90,8 @@ internal fun decodeToolSearchResult(value: String): ToolSearchResult? = runCatch
         status = json.getString("status"),
         finishedAt = json.getLong("finishedAt"),
         errorCode = json.optString("errorCode").takeUnless { it.isBlank() || it == "null" },
-        errorMessage = json.optString("errorMessage").takeUnless { it.isBlank() || it == "null" }
+        errorMessage = json.optString("errorMessage").takeUnless { it.isBlank() || it == "null" },
+        errorReason = json.optString("errorReason").takeUnless { it.isBlank() || it == "null" }
     )
 }.getOrNull()
 

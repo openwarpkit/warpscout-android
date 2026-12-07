@@ -1,5 +1,9 @@
 package io.github.openwarpkit.warpscout.ui
 
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.core.AppIssueException
+import io.github.openwarpkit.warpscout.core.appIssue
+
 import android.net.Uri
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
@@ -101,8 +105,8 @@ class AppViewModel @Inject constructor(
     private var updateMonitorJob: Job? = null
     private var updateStartJob: Job? = null
 
-    private val mutableExportError = MutableStateFlow<String?>(null)
-    val exportError: StateFlow<String?> = mutableExportError.asStateFlow()
+    private val mutableExportError = MutableStateFlow<AppIssue?>(null)
+    val exportError: StateFlow<AppIssue?> = mutableExportError.asStateFlow()
 
 
     private val mutableToolScanProfile = MutableStateFlow<ToolScanProfile?>(null)
@@ -285,7 +289,7 @@ class AppViewModel @Inject constructor(
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching { exportManager.shareReport(item) }
-                .onFailure { mutableExportError.value = it.message }
+                .onFailure { mutableExportError.value = it.appIssue(AppIssue.SHARE_FAILED) }
         }
     }
 
@@ -294,7 +298,7 @@ class AppViewModel @Inject constructor(
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching { exportManager.openReport(item) }
-                .onFailure { mutableExportError.value = it.message }
+                .onFailure { mutableExportError.value = it.appIssue(AppIssue.OPEN_FAILED) }
         }
     }
 
@@ -303,40 +307,40 @@ class AppViewModel @Inject constructor(
 
     suspend fun renderPlainReport(item: HistoryEntity): TextDocument = exportManager.renderPlainReport(item)
 
-    fun saveReportConfig(historyId: Long, format: String, endpoint: String?, uri: Uri, errorMessage: String) {
-        saveHistoryDocument(historyId, errorMessage) { item ->
+    fun saveReportConfig(historyId: Long, format: String, endpoint: String?, uri: Uri) {
+        saveHistoryDocument(historyId) { item ->
             exportManager.saveConfig(renderConfig(item, format, endpoint), uri)
         }
     }
 
-    fun savePlainReport(historyId: Long, uri: Uri, errorMessage: String) {
-        saveHistoryDocument(historyId, errorMessage) { item ->
+    fun savePlainReport(historyId: Long, uri: Uri) {
+        saveHistoryDocument(historyId) { item ->
             exportManager.saveText(renderPlainReport(item), uri)
         }
     }
 
-    private fun saveHistoryDocument(historyId: Long, errorMessage: String, save: suspend (HistoryEntity) -> Unit) {
+    private fun saveHistoryDocument(historyId: Long, save: suspend (HistoryEntity) -> Unit) {
         if (operation.value.running) return
         mutableExportError.value = null
         viewModelScope.launch {
             try {
-                save(requireNotNull(historyDao.find(historyId)))
+                save(historyDao.find(historyId) ?: throw AppIssueException(AppIssue.REPORT_MISSING))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                mutableExportError.value = errorMessage
+            } catch (error: Exception) {
+                mutableExportError.value = error.appIssue(AppIssue.SAVE_FAILED)
             }
         }
     }
 
-    fun saveReportJson(historyId: Long, uri: Uri, failureMessage: String) {
+    fun saveReportJson(historyId: Long, uri: Uri) {
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching {
-                exportManager.saveReportJson(requireNotNull(historyDao.find(historyId)), uri)
+                exportManager.saveReportJson(historyDao.find(historyId) ?: throw AppIssueException(AppIssue.REPORT_MISSING), uri)
             }.onFailure {
                 if (it is CancellationException) throw it
-                mutableExportError.value = failureMessage
+                mutableExportError.value = it.appIssue(AppIssue.SAVE_FAILED)
             }
         }
     }
@@ -346,7 +350,7 @@ class AppViewModel @Inject constructor(
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching { exportManager.shareReportImage(document) }
-                .onFailure { mutableExportError.value = it.message }
+                .onFailure { mutableExportError.value = it.appIssue(AppIssue.SHARE_FAILED) }
         }
     }
 
@@ -355,7 +359,7 @@ class AppViewModel @Inject constructor(
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching { exportManager.saveReportImage(document, uri) }
-                .onFailure { mutableExportError.value = it.message }
+                .onFailure { mutableExportError.value = it.appIssue(AppIssue.SAVE_FAILED) }
         }
     }
 
@@ -363,7 +367,7 @@ class AppViewModel @Inject constructor(
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching { exportManager.shareText(document) }
-                .onFailure { mutableExportError.value = it.message }
+                .onFailure { mutableExportError.value = it.appIssue(AppIssue.SHARE_FAILED) }
         }
     }
 
@@ -371,7 +375,7 @@ class AppViewModel @Inject constructor(
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching { exportManager.saveText(document, uri) }
-                .onFailure { mutableExportError.value = it.message }
+                .onFailure { mutableExportError.value = it.appIssue(AppIssue.SAVE_FAILED) }
         }
     }
 
@@ -404,7 +408,7 @@ class AppViewModel @Inject constructor(
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching { exportManager.shareConfig(document) }
-                .onFailure { mutableExportError.value = it.message }
+                .onFailure { mutableExportError.value = it.appIssue(AppIssue.SHARE_FAILED) }
         }
     }
 
@@ -412,7 +416,7 @@ class AppViewModel @Inject constructor(
         mutableExportError.value = null
         viewModelScope.launch {
             runCatching { exportManager.saveConfig(document, uri) }
-                .onFailure { mutableExportError.value = it.message }
+                .onFailure { mutableExportError.value = it.appIssue(AppIssue.SAVE_FAILED) }
         }
     }
 
@@ -437,7 +441,7 @@ class AppViewModel @Inject constructor(
                 mutableAccountError.value = null
                 mutableHasAccount.value = false
             }.onFailure {
-                mutableExportError.value = it.message
+                mutableExportError.value = it.appIssue(AppIssue.OPERATION_FAILED)
             }
         }
     }

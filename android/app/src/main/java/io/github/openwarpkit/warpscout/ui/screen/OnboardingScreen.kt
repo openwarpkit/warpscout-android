@@ -1,5 +1,8 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.ui.components.OperationErrorCard
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.outlined.Description
@@ -77,11 +80,7 @@ fun OnboardingScreen(viewModel: AppViewModel) {
                 Spacer(Modifier.height(16.dp))
             }
             if (accountError != null) {
-                Text(
-                    text = stringResource(R.string.invalid_account),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                OperationErrorCard(AppIssue.resolve(accountError))
                 Spacer(Modifier.height(12.dp))
             }
             GroupTitle(stringResource(R.string.warp_profiles))

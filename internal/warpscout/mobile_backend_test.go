@@ -25,6 +25,26 @@ func TestMobileScanOptionsDefaults(t *testing.T) {
 	}
 }
 
+func TestMobileNoEndpointReasons(t *testing.T) {
+	tests := []struct {
+		options options
+		reason  string
+	}{
+		{options{proto: protoMASQUEH2}, "masque_no_data"},
+		{options{proto: protoMASQUE}, "masque_no_data"},
+		{options{proto: protoWG}, "wg_no_data"},
+		{options{proto: protoAWG31}, "awg_no_data"},
+		{options{proto: protoWG, colos: []string{"AMS"}}, "include_filter"},
+		{options{proto: protoWG, dropCountries: []string{"NL"}}, "exclude_filter"},
+	}
+	for _, test := range tests {
+		failure := noEndpointFailure(test.options)
+		if failure.Code != "no_endpoints" || failure.Reason != test.reason || !failure.Retryable {
+			t.Errorf("unexpected failure for %s: %+v", test.reason, *failure)
+		}
+	}
+}
+
 func TestMobileScanOptionsValidatesBoundary(t *testing.T) {
 	_, err := mobileScanOptions(core.ScanOptions{TunnelPingCount: minDurabilityPings - 1})
 	assertCoreError(t, err, "invalid_tunnel_ping_count")

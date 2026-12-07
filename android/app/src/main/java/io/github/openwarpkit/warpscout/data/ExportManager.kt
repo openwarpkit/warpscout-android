@@ -1,12 +1,14 @@
 package io.github.openwarpkit.warpscout.data
 
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.core.AppIssueException
+
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.CoreBridge
 import io.github.openwarpkit.warpscout.core.parseStoredScanOptions
 import io.github.openwarpkit.warpscout.core.telegramDcCount
@@ -42,7 +44,7 @@ class ExportManager @Inject constructor(
     }
 
     suspend fun saveReportJson(item: HistoryEntity, uri: Uri) {
-        val report = JSONObject(requireNotNull(item.resultJson))
+        val report = JSONObject(item.resultJson ?: throw AppIssueException(AppIssue.REPORT_MISSING))
         if (report.optString("protocol").isBlank()) {
             report.put("protocol", item.protocol)
         }
@@ -93,16 +95,16 @@ class ExportManager @Inject constructor(
     }
 
     suspend fun renderConfig(item: HistoryEntity, format: String, selectedEndpoint: String? = null): ConfigDocument = withContext(Dispatchers.IO) {
-        val report = item.resultJson?.let(::JSONObject) ?: error("Scan result is unavailable")
+        val report = item.resultJson?.let(::JSONObject) ?: throw AppIssueException(AppIssue.REPORT_MISSING)
         val options = JSONObject(item.optionsJson.ifBlank { "{}" })
         val endpoint = selectExportEndpoint(report, item.bestEndpoint, selectedEndpoint, options.optBoolean("checkTelegram"))
-            ?: error("Working endpoint is unavailable")
-        val account = accountStore.forHistory(options.optInt("profileNumber", 1)) ?: error("WARP account is unavailable")
+            ?: throw AppIssueException(AppIssue.EXPORT_ENDPOINT_MISSING)
+        val account = accountStore.forHistory(options.optInt("profileNumber", 1)) ?: throw AppIssueException(AppIssue.HISTORY_ACCOUNT_MISSING)
         val amnezia = format == AMNEZIA_VPN_FORMAT
         val protocol = options.optString("protocol").ifBlank { item.protocol }.lowercase()
         val nativeFormat = if (amnezia) {
-            require(supportsAmneziaVpn(item.protocol, parseStoredScanOptions(item.optionsJson))) {
-                context.getString(R.string.config_unavailable)
+            if (!supportsAmneziaVpn(item.protocol, parseStoredScanOptions(item.optionsJson))) {
+                throw AppIssueException(AppIssue.AMNEZIA_CONVERSION)
             }
             if (protocol == "wg") "wireguard" else "amneziawg"
         } else when (format) {
@@ -119,7 +121,7 @@ class ExportManager @Inject constructor(
             try {
                 encodeAmneziaVpn(native, isAwg = protocol != "wg")
             } catch (error: Exception) {
-                throw IllegalArgumentException(context.getString(R.string.config_unavailable), error)
+                throw AppIssueException(AppIssue.AMNEZIA_CONVERSION, error)
             }
         } else native
         ConfigDocument(
@@ -154,26 +156,33 @@ class ExportManager @Inject constructor(
     private suspend fun render(operation: String, account: String, payload: JSONObject): String =
         withContext(Dispatchers.IO) {
             var content: String? = null
-            var failure: String? = null
+            var failure: AppIssue? = null
             val request = JSONObject()
                 .put("schemaVersion", 1)
                 .put("operation", operation)
                 .put("accountJson", account)
                 .put("payload", payload)
                 .toString()
-            bridge.start(request) { eventJson ->
-                val event = JSONObject(eventJson)
-                when (event.optString("type")) {
-                    "completed" -> content = event.optString("payload")
-                    "error" -> failure = event.optJSONObject("error")?.optString("message")
+            try {
+                bridge.start(request) { eventJson ->
+                    val event = JSONObject(eventJson)
+                    when (event.optString("type")) {
+                        "completed" -> content = event.optString("payload")
+                        "error" -> event.optJSONObject("error")?.let {
+                            failure = AppIssue.resolve(it.optString("code"), it.optString("reason"), operation, it.optString("message"))
+                        }
+                    }
                 }
+            } catch (error: Exception) {
+                failure?.let { throw AppIssueException(it, error) }
+                throw error
             }
-            failure?.let { error(it) }
-            content ?: error("Core returned no export data")
+            failure?.let { throw AppIssueException(it) }
+            content ?: throw AppIssueException(if (operation == "render-config") AppIssue.CONFIG_RENDER_FAILED else AppIssue.REPORT_MISSING)
         }
 
     suspend fun renderPlainReport(item: HistoryEntity): TextDocument {
-        val report = item.resultJson?.let(::JSONObject) ?: error("Scan result is unavailable")
+        val report = item.resultJson?.let(::JSONObject) ?: throw AppIssueException(AppIssue.REPORT_MISSING)
         val payload = JSONObject().put("report", report)
         return TextDocument("warpscout-report-${item.id}.txt", render("render-report", "", payload))
     }

@@ -26,6 +26,21 @@ func (listener *captureListener) OnEvent(value string) {
 	listener.value = value
 }
 
+func TestRegisterReportsTargetReasonBeforeNetworkAccess(t *testing.T) {
+	listener := &captureListener{}
+	err := Start(`{"schemaVersion":1,"operation":"register","payload":{"customTarget":"192.0.2.1,2001:db8::1"}}`, listener)
+	if err == nil {
+		t.Fatal("expected mixed address families to be rejected")
+	}
+	var event responseEvent
+	if err := json.Unmarshal([]byte(listener.value), &event); err != nil {
+		t.Fatal(err)
+	}
+	if event.Error == nil || event.Error.Code != "invalid_target" || event.Error.Reason != "mixed_ip_versions" {
+		t.Fatalf("unexpected error event: %s", listener.value)
+	}
+}
+
 func TestRenderJSONReportFromHistory(t *testing.T) {
 	listener := &captureListener{}
 	err := Start(`{

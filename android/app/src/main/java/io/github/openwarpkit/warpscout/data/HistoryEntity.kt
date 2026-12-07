@@ -1,6 +1,7 @@
 package io.github.openwarpkit.warpscout.data
 
 import androidx.room.Dao
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Insert
@@ -24,7 +25,8 @@ data class HistoryEntity(
     val tornDownCount: Int,
     val bestEndpoint: String?,
     val optionsJson: String,
-    val resultJson: String?
+    val resultJson: String?,
+    val issueKey: String? = null
 )
 
 @Dao
@@ -41,11 +43,12 @@ interface HistoryDao {
     @Query("""
         UPDATE scan_history SET status = :status, finishedAt = :finishedAt,
             progressCompleted = :completed, progressTotal = :total, workingCount = :working, tornDownCount = :tornDown,
-            bestEndpoint = :best, optionsJson = :optionsJson, resultJson = :resultJson
+            bestEndpoint = :best, optionsJson = :optionsJson, resultJson = :resultJson, issueKey = :issueKey
         WHERE id = :id AND status = 'Running'
     """)
     suspend fun finishScan(id: Long, status: String, finishedAt: Long, completed: Int, total: Int,
-                           working: Int, tornDown: Int, best: String?, optionsJson: String, resultJson: String?): Int
+                           working: Int, tornDown: Int, best: String?, optionsJson: String, resultJson: String?,
+                           issueKey: String? = null): Int
 
     @Query("UPDATE scan_history SET status = 'Interrupted', finishedAt = :finishedAt WHERE status = 'Running'")
     suspend fun interruptUnfinished(finishedAt: Long)
@@ -54,7 +57,8 @@ interface HistoryDao {
     suspend fun clearAll()
 }
 
-@Database(entities = [HistoryEntity::class], version = 1, exportSchema = true)
+@Database(entities = [HistoryEntity::class], version = 2, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)])
 abstract class WarpScoutDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
 }

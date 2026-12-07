@@ -1,5 +1,9 @@
 package io.github.openwarpkit.warpscout.service
 
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.core.AppIssueException
+import io.github.openwarpkit.warpscout.core.failureIssue
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -145,7 +149,7 @@ class OperationService : Service() {
                 operations.recoverHistory(historyDao)
                 val account = if (operation == "register") null else accountStore.current()
                 if (operation != "register" && account == null) {
-                    throw IllegalStateException(getString(R.string.account_required))
+                    throw AppIssueException(AppIssue.ACCOUNT_REQUIRED)
                 }
                 if (operation == "scan") {
                     activePayloadJson = JSONObject(payload).put("profileNumber", requireNotNull(account).number).toString()
@@ -195,6 +199,7 @@ class OperationService : Service() {
                 operations.update {
                     it.copy(
                         errorCode = error.optString("code"),
+                        errorReason = error.optString("reason").takeIf(String::isNotBlank),
                         errorMessage = error.optString("message"),
                         latestResultJson = if (scan) it.latestResultJson else error.opt("payload")?.toString() ?: it.latestResultJson
                     )
@@ -298,6 +303,10 @@ class OperationService : Service() {
             errorCode = when {
                 stoppedByNetwork.get() -> "network_lost"
                 interrupted -> null
+                operationError is DuplicateAccountException -> "duplicate_account"
+                persistenceError != null -> "account_encoding_failed"
+                operationError is AppIssueException -> operationError.issue.name.lowercase()
+                operationError is ClassNotFoundException || operationError is LinkageError -> "core_unavailable"
                 operationError != null && previous.errorCode == null -> "operation_failed"
                 else -> previous.errorCode
             },
@@ -307,14 +316,16 @@ class OperationService : Service() {
                 interrupted -> null
                 operationError != null && previous.errorMessage == null -> operationError.message ?: getString(R.string.operation_failed)
                 else -> previous.errorMessage
-            }
+            },
+            errorReason = previous.errorReason.takeUnless { interrupted }
         )
         val finishedAt = System.currentTimeMillis()
         val persistenceFailure = try {
             activeHistoryId?.let { id ->
                 historyDao.finishScan(
                     id, status, finishedAt, finalState.completed, finalState.total, finalState.working, finalState.tornDown,
-                    finalState.bestEndpoint, activePayloadJson, finalState.latestResultJson
+                    finalState.bestEndpoint, activePayloadJson, finalState.latestResultJson,
+                    finalState.failureIssue()?.name?.lowercase()
                 )
             }
             if (
@@ -329,7 +340,8 @@ class OperationService : Service() {
                         status = status,
                         finishedAt = finishedAt,
                         errorCode = finalState.errorCode,
-                        errorMessage = finalState.errorMessage
+                        errorMessage = finalState.errorMessage,
+                        errorReason = finalState.errorReason
                     )
                 )
             }

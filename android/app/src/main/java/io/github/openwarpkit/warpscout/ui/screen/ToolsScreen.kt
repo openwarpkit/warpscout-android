@@ -1,5 +1,10 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import io.github.openwarpkit.warpscout.ui.components.OperationSnackbarHost
+import io.github.openwarpkit.warpscout.ui.components.showIssue
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.ui.components.OperationErrorCard
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Box
@@ -35,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -110,7 +114,7 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
 
     LaunchedEffect(exportError) {
         exportError?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showIssue(it)
             viewModel.clearExportError()
         }
     }
@@ -248,14 +252,14 @@ fun ToolsScreen(viewModel: AppViewModel, onOpenScan: () -> Unit, onDetailVisibil
                                 GroupItem(operation.phase.ifBlank { stringResource(R.string.phase_preparing) }, Icons.Outlined.Timelapse,
                                     if (selected == "socks" && operation.localPort != null) "127.0.0.1:${operation.localPort}"
                                     else "${operation.completed} / ${operation.total}", true, true)
-                            } else if (operation.operation == selected && !operation.errorMessage.isNullOrEmpty()) {
+                            } else if (operation.operation == selected) {
                                 OperationPanel(operation, viewModel::stop, viewModel::dismissOperation)
                             }
                         }
                     }
 
                 }
-                SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
+                OperationSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
             }
         }
     }
@@ -300,8 +304,12 @@ private fun LastSearchPanel(
     val requestParameters = remember(request, result.operation) { requestParameters(result.operation, request) }
     val selectedParameters = remember(payload, result.operation) { selectedParameters(result.operation, payload) }
     val attempts = remember(payload, result.operation) { discoveryAttempts(result.operation, payload) }
-    val document = remember(result, requestParameters, selectedParameters, attempts) {
-        discoveryDocument(result, requestParameters, selectedParameters, attempts)
+    val issue = if (result.errorCode != "canceled" && (result.errorCode != null || result.errorMessage != null)) {
+        AppIssue.resolve(result.errorCode, result.errorReason, result.operation, result.errorMessage)
+    } else null
+    val errorText = issue?.let { stringResource(it.title) + "\n" + stringResource(it.hint) }
+    val document = remember(result, requestParameters, selectedParameters, attempts, errorText) {
+        discoveryDocument(result, requestParameters, selectedParameters, attempts, errorText)
     }
 
     RedesignScaffold(stringResource(R.string.last_search), onBack, bottomBar = {
@@ -325,7 +333,7 @@ private fun LastSearchPanel(
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 GroupTitle(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(result.finishedAt)))
                 GroupFields(first = true, last = true) {
-                    result.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    issue?.let { OperationErrorCard(it) }
                     ParameterBlock(stringResource(R.string.search_parameters), requestParameters)
                     if (selectedParameters != null) {
                         ParameterBlock(stringResource(R.string.selected_parameters), selectedParameters)
@@ -344,7 +352,7 @@ private fun LastSearchPanel(
                     }
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
+            OperationSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
         }
     }
 }
@@ -446,7 +454,8 @@ private fun discoveryDocument(
     result: ToolSearchResult,
     requestParameters: String,
     selectedParameters: String?,
-    attempts: List<DiscoveryAttempt>
+    attempts: List<DiscoveryAttempt>,
+    errorText: String?
 ): TextDocument {
     val toolName = if (result.operation == "find-junk") "AWG Junk" else "MASQUE SNI"
     val timestamp = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(result.finishedAt))
@@ -456,7 +465,7 @@ private fun discoveryDocument(
         appendLine(timestamp)
         appendLine()
         appendLine("Status: ${result.status}")
-        result.errorMessage?.let { appendLine("Error: $it") }
+        errorText?.let { appendLine(it) }
         appendLine("Search: $requestParameters")
         appendLine("Selected: ${selectedParameters ?: "-"}")
         appendLine()

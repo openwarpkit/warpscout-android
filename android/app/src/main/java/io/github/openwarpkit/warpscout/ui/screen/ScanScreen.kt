@@ -1,5 +1,8 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.ui.components.OperationErrorCard
+
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -384,9 +387,9 @@ fun ScanScreen(
                                                 i1Domain = it
                                                 i1GenerationFailed = false
                                             },
-                                            enabled = enabled, help = R.string.i1_domain_description, icon = Icons.Outlined.Language,
-                                            error = if (i1GenerationFailed) stringResource(R.string.i1_generation_failed) else null
+                                            enabled = enabled, help = R.string.i1_domain_description, icon = Icons.Outlined.Language
                                         )
+                                        if (i1GenerationFailed) OperationErrorCard(AppIssue.GENERATE_I1_FAILED)
                                     }
                                 }
                             }

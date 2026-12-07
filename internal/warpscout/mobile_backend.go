@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -134,7 +135,7 @@ func (b *MobileBackend) Scan(ctx context.Context, input core.Account, scan core.
 		ph = applyFilters(ph, opts)
 	}
 	if ctx.Err() == nil && !anyEndpoint(ph) {
-		return core.ScanReport{}, mobileFailure("no_endpoints", errors.New(noEndpointMsg(opts)), true)
+		return core.ScanReport{}, noEndpointFailure(opts)
 	}
 	if ctx.Err() == nil && (opts.speed || opts.bestBy == bestKeySpeed) {
 		measureSpeed(ctx, ph, timeout, progress.Emit)
@@ -487,7 +488,7 @@ func (b *MobileBackend) RenderConfig(input core.Account, endpoint core.EndpointR
 	}
 	if opts.through != "" {
 		if a.Outer == nil || a.Outer.PrivateKey == "" || a.Outer.PeerPublicKey == "" {
-			return "", mobileFailure("invalid_account", errors.New("account is incomplete"), false)
+			return "", mobileFailure("invalid_account", failureWithReason("outer_credentials", errors.New("account is incomplete")), false)
 		}
 		through, err := parseEndpointSpec("throughEndpoint", opts.through)
 		if err != nil {
@@ -625,7 +626,7 @@ func mobileScanOptions(scan core.ScanOptions) (options, error) {
 	}
 	if scan.AWGI1 != "" {
 		if !validMobileI1(scan.AWGI1) {
-			return options{}, mobileFailure("invalid_junk_parameters", errors.New("invalid AmneziaWG junk parameters"), false)
+			return options{}, mobileFailure("invalid_junk_parameters", failureWithReason("invalid_i1", errors.New("invalid AmneziaWG junk parameters")), false)
 		}
 		awgI1 = scan.AWGI1
 		if awgI1 == i1Keyword {
@@ -864,7 +865,14 @@ func positiveOr(value, fallback int) int {
 }
 
 func mobileFailure(code string, err error, retryable bool) error {
-	return &core.CoreError{Code: code, Message: err.Error(), Retryable: retryable}
+	failure := &core.CoreError{Code: code, Message: err.Error(), Retryable: retryable}
+	var cause *reasonError
+	if errors.As(err, &cause) {
+		failure.Reason = cause.reason
+	} else if code == "listen_failed" && errors.Is(err, syscall.EADDRINUSE) {
+		failure.Reason = "listen_port_busy"
+	}
+	return failure
 }
 
 func operationFailure(ctx context.Context, code string, err error, retryable bool) error {

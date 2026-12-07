@@ -13,6 +13,7 @@ data class OperationState(
     val bestEndpoint: String? = null,
     val startedAt: Long = 0,
     val errorCode: String? = null,
+    val errorReason: String? = null,
     val errorMessage: String? = null,
     val latestResultJson: String? = null,
     val historyId: Long? = null,

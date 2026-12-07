@@ -17,6 +17,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.core.OperationState
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.core.failureIssue
 import io.github.openwarpkit.warpscout.core.parseStoredScanOptions
 import io.github.openwarpkit.warpscout.data.HistoryEntity
 import io.github.openwarpkit.warpscout.ui.screen.GroupItem
@@ -53,7 +55,13 @@ internal fun ScanProgressScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(stringResource(R.string.progress), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Surface(shape = connectedShape(true, true), color = MaterialTheme.colorScheme.primaryContainer) {
+            val issue = state.failureIssue() ?: AppIssue.SCAN_FAILED.takeIf { item?.status == "Failed" }
+            if (!state.running && issue != null) {
+                OperationErrorCard(
+                    issue = issue,
+                    count = if (state.total > 0) "${state.completed} / ${state.total}" else null
+                )
+            } else Surface(shape = connectedShape(true, true), color = MaterialTheme.colorScheme.primaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(ScanGlyph, null, Modifier.size(20.dp))
@@ -65,7 +73,6 @@ internal fun ScanProgressScreen(
                     } else LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
-            state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (item != null) {
                 val options = remember(item.optionsJson) { parseStoredScanOptions(item.optionsJson) }
                 Text(stringResource(R.string.scan_settings), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

@@ -1,5 +1,11 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import io.github.openwarpkit.warpscout.ui.components.OperationSnackbarHost
+import io.github.openwarpkit.warpscout.ui.components.showIssue
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.ui.components.OperationErrorCard
+import io.github.openwarpkit.warpscout.core.appIssue
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -37,7 +43,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -109,11 +114,10 @@ fun ConfigScreen(
     var nextFileName by rememberSaveable(historyId, format, endpoint) { mutableStateOf<String?>(null) }
     val fileName = nextFileName ?: document?.fileName
     val exportError by viewModel.exportError.collectAsStateWithLifecycle()
-    val message = stringResource(R.string.config_unavailable)
     val createDocument = rememberLauncherForActivityResult(CreateConfigFile) { uri ->
         if (uri != null) {
             if (document != null) viewModel.saveConfig(document, uri)
-            else viewModel.saveReportConfig(historyId, format, endpoint, uri, message)
+            else viewModel.saveReportConfig(historyId, format, endpoint, uri)
             nextFileName = configFileName(format)
         }
     }
@@ -124,7 +128,7 @@ fun ConfigScreen(
     val isAmneziaVpn = format == AMNEZIA_VPN_FORMAT
     LaunchedEffect(exportError) {
         exportError?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showIssue(it)
             viewModel.clearExportError()
         }
     }
@@ -154,11 +158,10 @@ fun ConfigScreen(
                     Spacer(Modifier.height(12.dp))
                     Text(stringResource(R.string.loading_config))
                 }
-                document == null -> Text(
-                    if (isAmneziaVpn) message else result?.exceptionOrNull()?.message ?: message,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                    textAlign = TextAlign.Center
-                )
+                document == null -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                    val fallback = if (item == null) AppIssue.REPORT_MISSING else AppIssue.CONFIG_RENDER_FAILED
+                    OperationErrorCard(result?.exceptionOrNull().appIssue(fallback))
+                }
                 else -> Column(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -189,7 +192,7 @@ fun ConfigScreen(
                     }
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+            OperationSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
 }

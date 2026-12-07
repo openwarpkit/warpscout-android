@@ -13,6 +13,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/vernette/warpscout/core"
 )
 
 // register needs this too - its tunnel fallback registers through one of the
@@ -48,7 +49,7 @@ func setupScan(opts options) (protoRun, []netip.Addr, error) {
 	} else if opts.through == "" && !haveAddrFamily(opts.ipv6) {
 		// With -through the endpoints are dialled from inside the outer tunnel,
 		// which carries both families whatever the host has.
-		return run, nil, fmt.Errorf("no routable %s address on this host - nothing to scan", famName(opts.ipv6))
+		return run, nil, failureWithReason(missingIPReason(opts.ipv6), fmt.Errorf("no routable %s address on this host - nothing to scan", famName(opts.ipv6)))
 	}
 
 	sample := opts.perSubnet
@@ -353,6 +354,11 @@ func applyFilters(ph phaseResult, opts options) phaseResult {
 }
 
 func noEndpointMsg(opts options) string {
+	return noEndpointFailure(opts).Message
+}
+
+func noEndpointFailure(opts options) *core.CoreError {
+	failure := &core.CoreError{Code: "no_endpoints", Reason: "no_working_address", Retryable: true}
 	var filters []string
 	if len(opts.colos) > 0 {
 		filters = append(filters, "node "+strings.Join(opts.colos, ", "))
@@ -361,7 +367,9 @@ func noEndpointMsg(opts options) string {
 		filters = append(filters, "country "+strings.Join(opts.countries, ", "))
 	}
 	if len(filters) > 0 {
-		return "no endpoint landed on " + strings.Join(filters, " and ")
+		failure.Reason = "include_filter"
+		failure.Message = "no endpoint landed on " + strings.Join(filters, " and ")
+		return failure
 	}
 	if len(opts.dropColos) > 0 {
 		filters = append(filters, "node "+strings.Join(opts.dropColos, ", "))
@@ -370,18 +378,29 @@ func noEndpointMsg(opts options) string {
 		filters = append(filters, "country "+strings.Join(opts.dropCountries, ", "))
 	}
 	if len(filters) > 0 {
-		return "every endpoint was excluded by " + strings.Join(filters, " and ")
+		failure.Reason = "exclude_filter"
+		failure.Message = "every endpoint was excluded by " + strings.Join(filters, " and ")
+		return failure
 	}
 	if opts.proto == protoMASQUE || opts.proto == protoMASQUEH2 {
-		return masqueBlockedMsg
+		failure.Reason = "masque_no_data"
+		failure.Message = masqueBlockedMsg
+		return failure
 	}
+	if isAWGName(opts.proto) {
+		failure.Reason = "awg_no_data"
+	} else if opts.proto == protoWG {
+		failure.Reason = "wg_no_data"
+	}
+	failure.Message = "no working endpoints found"
 	if opts.genI1 == "" {
 		if opts.proto == protoAWG {
-			return "no working endpoints found - try -gen-i1 quic"
+			failure.Message += " - try -gen-i1 quic"
+		} else {
+			failure.Message += " - try -p awg -gen-i1 quic"
 		}
-		return "no working endpoints found - try -p awg -gen-i1 quic"
 	}
-	return "no working endpoints found"
+	return failure
 }
 
 const (
@@ -540,7 +559,7 @@ func runScan(ctx context.Context, opts options, run protoRun, ips []netip.Addr, 
 		}
 		if len(open) == 0 {
 			emit(stepMsg{fail: true, summary: "no WARP port is reachable on this network"})
-			return phaseResult{}, fmt.Errorf("no reachable WARP port")
+			return phaseResult{}, failureWithReason("no_reachable_ports", fmt.Errorf("no reachable WARP port"))
 		}
 		warpPorts = open
 	}

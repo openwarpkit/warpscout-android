@@ -708,7 +708,7 @@ func validateConfType(o options) {
 
 func configProtocolError(o options) error {
 	if o.confType == confTypeXray && o.through != "" && isAWGName(o.innerProto) {
-		return fmt.Errorf("-conf-type xray cannot chain an inner %s tunnel: 3x-ui runs it outside Xray, where nothing dials it through the outer one; use -inner-proto %s", o.innerProto, protoWG)
+		return failureWithReason("xray_inner_awg", fmt.Errorf("-conf-type xray cannot chain an inner %s tunnel: 3x-ui runs it outside Xray, where nothing dials it through the outer one; use -inner-proto %s", o.innerProto, protoWG))
 	}
 	if o.confType != confTypeSingBox {
 		return nil
@@ -719,14 +719,14 @@ func configProtocolError(o options) error {
 	}
 	for _, p := range protos {
 		if isAWGName(p) {
-			return fmt.Errorf("-conf-type sing-box has no %s: sing-box itself has no AmneziaWG, only its forks do", p)
+			return failureWithReason("sing_box_protocol", fmt.Errorf("-conf-type sing-box has no %s: sing-box itself has no AmneziaWG, only its forks do", p))
 		}
 		if p == protoMASQUE || p == protoMASQUEH2 {
-			return fmt.Errorf("-conf-type sing-box has no %s yet: it comes once sing-box's MASQUE client leaves alpha", p)
+			return failureWithReason("sing_box_protocol", fmt.Errorf("-conf-type sing-box has no %s yet: it comes once sing-box's MASQUE client leaves alpha", p))
 		}
 	}
 	if o.dns != "" {
-		return fmt.Errorf("-dns does not apply to -conf-type sing-box: resolvers go into its own dns section")
+		return failureWithReason("sing_box_dns", fmt.Errorf("-dns does not apply to -conf-type sing-box: resolvers go into its own dns section"))
 	}
 	return nil
 }

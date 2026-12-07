@@ -146,10 +146,10 @@ type regResp struct {
 func parseRegResp(body []byte, privateKey string) (account, error) {
 	var r regResp
 	if err := json.Unmarshal(body, &r); err != nil {
-		return account{}, fmt.Errorf("parse reg response: %w", err)
+		return account{}, failureWithReason("registration_response", fmt.Errorf("parse reg response: %w", err))
 	}
 	if len(r.Config.Peers) == 0 || r.Config.Peers[0].PublicKey == "" {
-		return account{}, fmt.Errorf("reg response missing peer public key")
+		return account{}, failureWithReason("registration_response", fmt.Errorf("reg response missing peer public key"))
 	}
 	a := account{
 		PrivateKey:    privateKey,
@@ -275,7 +275,7 @@ func doJSONAs(ctx context.Context, client *http.Client, method, urlStr, token, u
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, failureWithReason("registration_unreachable", err)
 	}
 	defer resp.Body.Close()
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
@@ -283,7 +283,11 @@ func doJSONAs(ctx context.Context, client *http.Client, method, urlStr, token, u
 		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+		err := fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return nil, failureWithReason("registration_rate_limited", err)
+		}
+		return nil, err
 	}
 	return respBody, nil
 }
@@ -327,7 +331,7 @@ func regTransport(proxy *url.URL) *http.Transport {
 func proxyClient(proxyURL string) (*http.Client, error) {
 	u, err := url.Parse(proxyURL)
 	if err != nil {
-		return nil, fmt.Errorf("invalid -proxy %q: %w", proxyURL, err)
+		return nil, failureWithReason("invalid_proxy", fmt.Errorf("invalid -proxy %q: %w", proxyURL, err))
 	}
 	return &http.Client{
 		Timeout:   registerTimeout,
@@ -387,7 +391,7 @@ func parseRelayURL(relayURL string) (*url.URL, error) {
 func tunnelClient(ctx context.Context, tnet *netstack.Net) (*http.Client, error) {
 	target, err := resolveInTunnel(ctx, tnet, net.JoinHostPort(apiHost, "443"))
 	if err != nil {
-		return nil, fmt.Errorf("resolve %s: %w", apiHost, err)
+		return nil, failureWithReason("registration_dns", fmt.Errorf("resolve %s: %w", apiHost, err))
 	}
 	return &http.Client{
 		Timeout: registerTimeout,
@@ -584,5 +588,5 @@ func registerViaTunnel(ctx context.Context, run protoRun, ips []netip.Addr, time
 		}
 		return mintAccount(ctx, client, existing)
 	}
-	return account{}, fmt.Errorf("no reachable endpoint")
+	return account{}, failureWithReason("registration_unreachable", fmt.Errorf("no reachable endpoint"))
 }

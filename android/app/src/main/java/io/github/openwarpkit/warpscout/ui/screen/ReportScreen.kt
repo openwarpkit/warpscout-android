@@ -2,6 +2,12 @@
 
 package io.github.openwarpkit.warpscout.ui.screen
 
+import io.github.openwarpkit.warpscout.ui.components.OperationSnackbarHost
+import io.github.openwarpkit.warpscout.ui.components.showIssue
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.ui.components.OperationErrorCard
+import io.github.openwarpkit.warpscout.core.appIssue
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
@@ -72,7 +78,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -223,7 +228,6 @@ fun ReportScreen(
     val operation by viewModel.operation.collectAsStateWithLifecycle()
     val exportError by viewModel.exportError.collectAsStateWithLifecycle()
     val enabled = !operation.running
-    val errorMessage = stringResource(R.string.operation_failed)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var page by rememberSaveable(historyId) { mutableStateOf(ReportPage.Overview) }
@@ -241,14 +245,14 @@ fun ReportScreen(
         pendingFormat = null
         pendingEndpoint = null
         if (uri != null && format != null && address != null) {
-            viewModel.saveReportConfig(historyId, format, address, uri, errorMessage)
+            viewModel.saveReportConfig(historyId, format, address, uri)
         }
     }
     val jsonPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) viewModel.saveReportJson(historyId, uri, errorMessage)
+        if (uri != null) viewModel.saveReportJson(historyId, uri)
     }
     val textPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) viewModel.savePlainReport(historyId, uri, errorMessage)
+        if (uri != null) viewModel.savePlainReport(historyId, uri)
     }
     var imageUri by rememberSaveable { mutableStateOf<String?>(null) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
@@ -332,7 +336,7 @@ fun ReportScreen(
     }
     LaunchedEffect(exportError) {
         exportError?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showIssue(it)
             viewModel.clearExportError()
         }
     }
@@ -411,8 +415,12 @@ fun ReportScreen(
             }
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
+                val issue = item?.issueKey?.let { AppIssue.resolve(it) } ?: AppIssue.SCAN_FAILED.takeIf { item?.status == "Failed" }
                 when {
                     !snapshot.loaded -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    issue != null && (item?.resultJson == null || results.isEmpty() && page == ReportPage.Overview) -> Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)
+                    ) { OperationErrorCard(issue) }
                     item?.resultJson == null || (results.isEmpty() && page == ReportPage.Overview) -> {
                         Column(Modifier.fillMaxSize()) {
                             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -471,6 +479,10 @@ fun ReportScreen(
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(20.dp))
+                            issue?.let {
+                                OperationErrorCard(it)
+                                Spacer(Modifier.height(12.dp))
+                            }
                             if (best.isNotEmpty()) {
                                 HorizontalPager(state = pager, pageSpacing = 16.dp,
                                     key = { index -> "${best[index].node}/${best[index].endpoint}" }, modifier = Modifier.fillMaxWidth()) { index ->
@@ -519,7 +531,7 @@ fun ReportScreen(
                         }
                     }
                 }
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
+                OperationSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
             }
         }
     }
@@ -1206,7 +1218,9 @@ private fun PlainReport(result: Result<TextDocument>?, enabled: Boolean) {
                 }
             }
             result == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            else -> Text(result.exceptionOrNull()?.message ?: stringResource(R.string.operation_failed), Modifier.align(Alignment.Center))
+            else -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                OperationErrorCard(result.exceptionOrNull().appIssue(AppIssue.REPORT_MISSING))
+            }
         }
     }
 }

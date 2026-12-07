@@ -684,7 +684,7 @@ func singBoxDialVia(inner []kv, outerName string) []kv {
 func pemBody(key string) (string, error) {
 	block, _ := pem.Decode([]byte(key))
 	if block == nil {
-		return "", fmt.Errorf("peer public key is not PEM")
+		return "", failureWithReason("masque_keys", fmt.Errorf("peer public key is not PEM"))
 	}
 	return base64.StdEncoding.EncodeToString(block.Bytes), nil
 }

@@ -1,5 +1,10 @@
 package io.github.openwarpkit.warpscout.ui.screen
 
+import io.github.openwarpkit.warpscout.ui.components.OperationSnackbarHost
+import io.github.openwarpkit.warpscout.ui.components.showIssue
+import io.github.openwarpkit.warpscout.core.AppIssue
+import io.github.openwarpkit.warpscout.ui.components.OperationErrorCard
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
@@ -69,7 +73,7 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
 
     LaunchedEffect(exportError) {
         val message = exportError ?: return@LaunchedEffect
-        snackbar.showSnackbar(message)
+        snackbar.showIssue(message)
         viewModel.clearExportError()
     }
 
@@ -112,7 +116,7 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
                         val error = updateResult?.exceptionOrNull()
                         val status = when {
                             updateChecking -> stringResource(R.string.checking_updates)
-                            error != null -> error.message ?: stringResource(R.string.operation_failed)
+                            error != null -> null
                             checked != null && !checked.updateAvailable && offer == null ->
                                 stringResource(if (checked.releaseFound) R.string.update_current else R.string.no_android_releases)
                             else -> null
@@ -123,6 +127,7 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
                         GroupItem(stringResource(R.string.check_updates), Icons.Outlined.Refresh, status,
                             last = offer == null, enabled = !updateChecking && updateDownloadState is UpdateDownloadState.Idle,
                             busy = updateChecking, valueError = !updateChecking && error != null, onClick = viewModel::checkUpdates)
+                        if (!updateChecking && error != null) OperationErrorCard(AppIssue.UPDATE_CHECK_FAILED)
                         if (offer != null) {
                             GroupItem(stringResource(R.string.update_now), Icons.Outlined.Download,
                                 stringResource(R.string.update_available, offer.version), last = true,
@@ -151,7 +156,7 @@ fun SettingsScreen(viewModel: AppViewModel, onAbout: () -> Unit, onProfiles: () 
                             enabled = !operation.running, danger = true) { showClearDialog = true }
                     }
                 }
-                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
+                OperationSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalNavigationOverlayHeight.current))
             }
         }
     }

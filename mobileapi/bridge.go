@@ -38,6 +38,7 @@ type responseEvent struct {
 
 type errorEvent struct {
 	Code      string `json:"code"`
+	Reason    string `json:"reason,omitempty"`
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
 	Payload   any    `json:"payload,omitempty"`
@@ -182,6 +183,7 @@ func emitCoreError(listener Listener, err error) {
 			Type:          "error",
 			Error: &errorEvent{
 				Code:      typed.Code,
+				Reason:    typed.Reason,
 				Message:   typed.Message,
 				Retryable: typed.Retryable,
 				Payload:   typed.Payload,
