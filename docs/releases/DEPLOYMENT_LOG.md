@@ -80,3 +80,21 @@
   - `warpscout-android_1.8.1_armeabi-v7a.apk`, ID `839594567`, SHA-256 `87f03f34dd089b894421f4c1caa424cb24fae2de8272ffe0e2cd725195e21aaf`.
   - `warpscout-android_1.8.1_universal.apk`, ID `839594563`, SHA-256 `63e298e218edb6ee8ce365f7dd6f23a5b9d876c861011040a50ab567a81cfb62`.
   - `warpscout-android_1.8.1_x86_64.apk`, ID `839594570`, SHA-256 `fdd563d7aa58e53fa113c435964b146e0a1de6f5c6654809344ea6a4bbddad42`.
+
+
+## Android v1.9.0 (2026-12-07)
+
+- Changes `WSA-2026-12-07-001` and `WSA-2026-12-07-002` in `openwarpkit/warpscout-android`.
+- Release source `ee047106eb6c8f9953acc328a0881340dd20b49a`, tag `android-v1.9.0`, tag object `f5b8ad0ade1c15ad8d4386bccf5c910d5bee163d`.
+- Upstream `vernette/warpscout` v0.19.0 at `2ffee8fe30466cd08e3e4a840df8b4252ef9b287`.
+- [Candidate CI](https://github.com/openwarpkit/warpscout-android/actions/runs/47868776824) passed on the release commit.
+- The [release workflow](https://github.com/openwarpkit/warpscout-android/actions/runs/47870737576) built the signed APKs and launched the universal APK on an emulator.
+- [GitHub Release v1.9.0](https://github.com/openwarpkit/warpscout-android/releases/tag/android-v1.9.0), ID `472618210`, published 2026-12-07 19:56:28 MSK. The English and Russian notes matched the approved text.
+- All four APKs report version `1.9.0` (`1009000`) and match the v1.8.1 signing certificate, SHA-256 `9aa1cad220ba62c483148af605a3bd04c10cc9a4d8ce2e64fc8b7eca32eb834b`. Asset hashes match the GitHub release API and checksum manifest.
+- Published assets with GitHub IDs and SHA-256 digests.
+  - `SHA256SUMS`, ID `846521914`, SHA-256 `2bbed9db742740c630c728942ce9b910dd2226ed3f8025de0d7516ffe7be6ece`.
+  - `THIRD_PARTY_NOTICES.md`, ID `846521913`, SHA-256 `af5878d89fe4df1494fafb15558f5b5d9aa9747e44594b765aa88335ff0bf5cc`.
+  - `warpscout-android_1.9.0_arm64-v8a.apk`, ID `846521920`, SHA-256 `b736be6a8554d72d352f671d5173a15ec564488b19c5a1c12cfab2b08832ece1`.
+  - `warpscout-android_1.9.0_armeabi-v7a.apk`, ID `846521932`, SHA-256 `a15f8e4f9f8f647acf896829989779c1341c7ecb60a0a4236cbd22b8de9438f3`.
+  - `warpscout-android_1.9.0_universal.apk`, ID `846521918`, SHA-256 `220e7dc60fbe36343e4ffc6b55979874792c5c3eb6c33af0f684a25297c7fe59`.
+  - `warpscout-android_1.9.0_x86_64.apk`, ID `846521923`, SHA-256 `01d16af365eddce81f0a838c2621c9e5e54fe936e11d9b59f445b3afa4a44dcc`.
