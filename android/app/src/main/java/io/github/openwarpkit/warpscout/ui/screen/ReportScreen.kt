@@ -115,6 +115,7 @@ import io.github.openwarpkit.warpscout.data.ReportImageRow
 import io.github.openwarpkit.warpscout.data.ReportImageRowStyle
 import io.github.openwarpkit.warpscout.data.TextDocument
 import io.github.openwarpkit.warpscout.data.configFileName
+import io.github.openwarpkit.warpscout.data.configExtension
 import io.github.openwarpkit.warpscout.data.AMNEZIA_VPN_FORMAT
 import io.github.openwarpkit.warpscout.data.supportsAmneziaVpn
 import io.github.openwarpkit.warpscout.ui.AppViewModel
@@ -339,7 +340,7 @@ fun ReportScreen(
         if (!enabled) return
         pendingFormat = format
         pendingEndpoint = address
-        configPicker.launch(configFileName(historyId, format))
+        configPicker.launch(configFileName(format))
     }
     fun showEndpoint(index: Int) {
         returnPage = page
@@ -733,6 +734,17 @@ internal fun reportConfigFormats(reportProtocol: String, options: StoredScanOpti
     nativeConfigFormat(reportProtocol, options)?.let(::add)
     add("mihomo")
     if (supportsAmneziaVpn(reportProtocol, options)) add(AMNEZIA_VPN_FORMAT)
+    val protocol = options.protocol.ifBlank { reportProtocol }.lowercase(Locale.ROOT)
+    val nested = options.throughEndpoint.isNotBlank()
+    if (nested && !options.innerProtocol.equals("wg", ignoreCase = true)) return@buildList
+    when (protocol) {
+        "wg" -> {
+            add("xray")
+            if (options.dns.isEmpty()) add("sing-box")
+        }
+        "awg", "awg31" -> add("xray-3x-ui")
+        "masque", "masque-h2" -> if (!nested) add("xray-masque")
+    }
 }
 
 internal fun scanSettings(
@@ -940,9 +952,12 @@ internal fun ConfigSplitButton(format: String, enabled: Boolean, download: () ->
             "wireguard" -> "WireGuard"
             "usque" -> "usque"
             AMNEZIA_VPN_FORMAT -> "AmneziaVPN"
+            "xray", "xray-masque" -> "Xray"
+            "xray-3x-ui" -> "3x-ui"
+            "sing-box" -> "sing-box"
             else -> "Mihomo"
         }
-        val extension = configFileName(0, format).substringAfterLast('.')
+        val extension = configExtension(format)
         Text("$name · .$extension", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
@@ -1216,9 +1231,13 @@ internal fun bestEndpointsByNode(
 private val ReportEndpoint.hasTelegramResult get() = telegramDcCount != null || telegram != null
 private val ReportEndpoint.rankingPing get() = tunnelPingMs.takeIf { it > 0 } ?: endpointPingMs
 
+private val reportPingOrder = compareBy<ReportEndpoint> {
+    if (it.rankingPing > 0) Math.round(it.rankingPing * 10) else Long.MAX_VALUE
+}.thenBy { it.endpointPingMs.takeIf { ping -> ping > 0 } ?: Double.POSITIVE_INFINITY }
+
 internal val telegramRanking = compareBy<ReportEndpoint> { !it.working || !it.durable }
     .thenByDescending { it.telegramDcCount ?: -1 }
-    .thenBy { it.rankingPing.takeIf { ping -> ping > 0 } ?: Double.POSITIVE_INFINITY }
+    .then(reportPingOrder)
     .thenBy { it.lossPercent }
     .thenByDescending { it.speedMbps }
     .thenBy { it.endpoint }
@@ -1233,9 +1252,7 @@ private fun compareBestEndpoints(first: ReportEndpoint, second: ReportEndpoint, 
     }
     val loss = first.lossPercent.compareTo(second.lossPercent)
     if (loss != 0) return loss
-    val firstPing = first.tunnelPingMs.takeIf { it > 0 } ?: first.endpointPingMs
-    val secondPing = second.tunnelPingMs.takeIf { it > 0 } ?: second.endpointPingMs
-    val ping = firstPing.compareTo(secondPing)
+    val ping = reportPingOrder.compare(first, second)
     if (ping != 0) return ping
     return first.endpoint.compareTo(second.endpoint)
 }

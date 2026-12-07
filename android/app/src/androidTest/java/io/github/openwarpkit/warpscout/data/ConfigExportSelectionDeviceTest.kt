@@ -10,6 +10,7 @@ import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,10 +59,16 @@ class ConfigExportSelectionDeviceTest {
             exports.saveConfig(selected, Uri.fromFile(file))
             assertEquals(selected.content, file.readText())
             assertTrue(exports.renderConfig(item, "wireguard").content.contains("Endpoint = 192.0.2.1:2408"))
+            for ((format, code) in listOf("xray" to "xr", "sing-box" to "sb")) {
+                val config = exports.renderConfig(item.copy(optionsJson = """{"profileNumber":1}"""), format, "192.0.2.2:443")
+                assertTrue(config.fileName.matches(Regex("""WARP${code}[0-9]{3}\.json""")))
+                val outbound = JSONArray(config.content).getJSONObject(0)
+                assertEquals("wireguard", outbound.getString(if (format == "xray") "protocol" else "type"))
+            }
             assertTrue(runCatching { exports.renderConfig(item, "wireguard", "192.0.2.3:2408") }.isFailure)
             assertTrue(runCatching { exports.renderConfig(item, "wireguard", "192.0.2.4:2408") }.isFailure)
             val access = exports.renderConfig(item, AMNEZIA_VPN_FORMAT, "192.0.2.2:443")
-            assertEquals("warpscout-amneziavpn-21.vpn", access.fileName)
+            assertTrue(access.fileName.matches(Regex("""WARPav[0-9]{3}\.vpn""")))
             val output = File(directory, access.fileName)
             exports.saveConfig(access, Uri.fromFile(output))
             assertEquals(access.content, output.readText())

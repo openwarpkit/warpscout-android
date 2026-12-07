@@ -104,9 +104,12 @@ class ExportManager @Inject constructor(
             require(supportsAmneziaVpn(item.protocol, parseStoredScanOptions(item.optionsJson))) {
                 context.getString(R.string.config_unavailable)
             }
-            options.put("protocol", protocol)
             if (protocol == "wg") "wireguard" else "amneziawg"
-        } else format
+        } else when (format) {
+            "xray-3x-ui", "xray-masque" -> "xray"
+            else -> format
+        }
+        options.put("protocol", protocol)
         val payload = JSONObject()
             .put("endpoint", endpoint)
             .put("options", options)
@@ -122,7 +125,7 @@ class ExportManager @Inject constructor(
         ConfigDocument(
             historyId = item.id,
             format = format,
-            fileName = configFileName(item.id, format),
+            fileName = configFileName(format),
             content = content
         )
     }
@@ -131,7 +134,7 @@ class ExportManager @Inject constructor(
         val uri = write(document.fileName, document.content, uniqueDirectory = true)
         val type = when {
             document.fileName.endsWith(".conf") -> "application/octet-stream"
-            document.format == "usque" -> "application/json"
+            document.fileName.endsWith(".json") -> "application/json"
             else -> "text/plain"
         }
         share(document.fileName, uri, type)
@@ -228,12 +231,24 @@ internal fun selectExportEndpoint(report: JSONObject, preferred: String?, select
     return fallback
 }
 
-internal fun configFileName(historyId: Long, format: String): String {
-    val extension = when (format) {
-        AMNEZIA_VPN_FORMAT -> "vpn"
-        "mihomo" -> "yaml"
-        "usque" -> "json"
-        else -> "conf"
+internal fun configExtension(format: String): String = when (format) {
+    AMNEZIA_VPN_FORMAT -> "vpn"
+    "mihomo" -> "yaml"
+    "usque", "xray", "xray-3x-ui", "xray-masque", "sing-box" -> "json"
+    else -> "conf"
+}
+
+internal fun configFileName(format: String): String {
+    val code = when (format) {
+        "wireguard" -> "wg"
+        "amneziawg" -> "awg"
+        AMNEZIA_VPN_FORMAT -> "av"
+        "mihomo" -> "mh"
+        "usque" -> "us"
+        "xray", "xray-3x-ui", "xray-masque" -> "xr"
+        "sing-box" -> "sb"
+        else -> throw IllegalArgumentException(format)
     }
-    return "warpscout-$format-$historyId.$extension"
+    val suffix = kotlin.random.Random.nextInt(1000).toString().padStart(3, '0')
+    return "WARP$code$suffix.${configExtension(format)}"
 }

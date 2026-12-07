@@ -290,4 +290,8 @@
     <string name="stop_scan_for_update_title">Остановить сканирование?</string>
     <string name="stop_scan_for_update_message">Чтобы начать обновление, нужно остановить текущее сканирование.</string>
     <string name="confirm_update_ok">ОК</string>
+    <string name="xray_config">Конфигурация Xray</string>
+    <string name="xray_masque_config">Конфигурация Xray (v26.10.21+)</string>
+    <string name="three_x_ui_config">Конфигурация 3x-ui</string>
+    <string name="sing_box_config">Конфигурация sing-box</string>
 </resources>

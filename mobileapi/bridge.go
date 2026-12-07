@@ -12,7 +12,7 @@ import (
 
 var (
 	coreVersion     = "dev"
-	upstreamVersion = "v0.18.0"
+	upstreamVersion = "v0.19.0"
 	engineMu        sync.RWMutex
 	engine          = core.New(warpscout.NewMobileBackend())
 )

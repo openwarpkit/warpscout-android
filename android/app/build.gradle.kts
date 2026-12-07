@@ -15,8 +15,8 @@ val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD")
 val debugKeystore = providers.environmentVariable("WARPSCOUT_DEBUG_KEYSTORE")
 val versionNameValue = providers.environmentVariable("WARPSCOUT_VERSION_NAME").orElse("0.1.0-dev")
 val versionCodeValue = providers.environmentVariable("WARPSCOUT_VERSION_CODE").map(String::toInt).orElse(1)
-val upstreamTag = providers.environmentVariable("WARPSCOUT_UPSTREAM_TAG").orElse("v0.18.0")
-val upstreamCommit = providers.environmentVariable("WARPSCOUT_UPSTREAM_COMMIT").orElse("484fdf9")
+val upstreamTag = providers.environmentVariable("WARPSCOUT_UPSTREAM_TAG").orElse("v0.19.0")
+val upstreamCommit = providers.environmentVariable("WARPSCOUT_UPSTREAM_COMMIT").orElse("2ffee8f")
 
 android {
     namespace = "io.github.openwarpkit.warpscout"

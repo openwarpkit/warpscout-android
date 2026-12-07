@@ -7,8 +7,8 @@
 
 ## Current base
 
-- Upstream tag: `v0.18.0`
-- Upstream commit: `484fdf9a8e022a0a06fc451b8906057788cfa256`
+- Upstream tag: `v0.19.0`
+- Upstream commit: `2ffee8fe30466cd08e3e4a840df8b4252ef9b287`
 - Upstream branch: `master`
 
 ## Branch roles

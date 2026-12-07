@@ -46,6 +46,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.openwarpkit.warpscout.R
 import io.github.openwarpkit.warpscout.data.ConfigDocument
+import io.github.openwarpkit.warpscout.data.configFileName
 import io.github.openwarpkit.warpscout.data.AMNEZIA_VPN_FORMAT
 import io.github.openwarpkit.warpscout.ui.AppViewModel
 import io.github.openwarpkit.warpscout.ui.integration.copyAmneziaKey
@@ -102,12 +106,15 @@ fun ConfigScreen(
         }
     }
     val document = result?.getOrNull()
+    var nextFileName by rememberSaveable(historyId, format, endpoint) { mutableStateOf<String?>(null) }
+    val fileName = nextFileName ?: document?.fileName
     val exportError by viewModel.exportError.collectAsStateWithLifecycle()
     val message = stringResource(R.string.config_unavailable)
     val createDocument = rememberLauncherForActivityResult(CreateConfigFile) { uri ->
         if (uri != null) {
             if (document != null) viewModel.saveConfig(document, uri)
             else viewModel.saveReportConfig(historyId, format, endpoint, uri, message)
+            nextFileName = configFileName(format)
         }
     }
     val snackbar = remember { SnackbarHostState() }
@@ -122,11 +129,11 @@ fun ConfigScreen(
         }
     }
     RedesignScaffold(stringResource(configTitleResource(format)), onBack = onBack, bottomBar = {
-        if (document != null) {
+        if (document != null && fileName != null) {
             if (isAmneziaVpn) {
                 AmneziaConfigActions(
                     onCopy = { copyAmneziaKey(context, document.content) },
-                    onDownload = { createDocument.launch(document.fileName) },
+                    onDownload = { createDocument.launch(fileName) },
                     onOpen = {
                         if (!openInAmneziaVpn(context, document.content)) {
                             scope.launch { snackbar.showSnackbar(openFailure) }
@@ -134,7 +141,7 @@ fun ConfigScreen(
                     }
                 )
             } else {
-                ReportFileActions(onShare = { viewModel.shareConfig(document) }, onDownload = { createDocument.launch(document.fileName) })
+                ReportFileActions(onShare = { viewModel.shareConfig(document.copy(fileName = fileName)) }, onDownload = { createDocument.launch(fileName) })
             }
         }
     }) { padding ->
@@ -166,7 +173,7 @@ fun ConfigScreen(
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Outlined.Description, null, tint = MaterialTheme.colorScheme.primary)
-                                    Text(document.fileName, style = MaterialTheme.typography.titleMedium)
+                                    Text(fileName ?: document.fileName, style = MaterialTheme.typography.titleMedium)
                                 }
                                 if (isAmneziaVpn) {
                                     endpoint?.let { Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleSmall) }
@@ -258,5 +265,9 @@ internal fun configTitleResource(format: String): Int = when (format) {
     "amneziawg" -> R.string.amneziawg_config
     "usque" -> R.string.usque_config
     "mihomo" -> R.string.mihomo_config
+    "xray" -> R.string.xray_config
+    "xray-3x-ui" -> R.string.three_x_ui_config
+    "xray-masque" -> R.string.xray_masque_config
+    "sing-box" -> R.string.sing_box_config
     else -> R.string.config_preview
 }

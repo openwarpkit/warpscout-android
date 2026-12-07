@@ -173,4 +173,6 @@ const (
 	ConfigAmneziaWG ConfigFormat = "amneziawg"
 	ConfigUSQUE     ConfigFormat = "usque"
 	ConfigMihomo    ConfigFormat = "mihomo"
+	ConfigXray      ConfigFormat = "xray"
+	ConfigSingBox   ConfigFormat = "sing-box"
 )

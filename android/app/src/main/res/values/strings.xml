@@ -292,4 +292,8 @@
     <string name="stop_scan_for_update_title">Stop scanning?</string>
     <string name="stop_scan_for_update_message">To start the update, you need to stop the current scan.</string>
     <string name="confirm_update_ok">OK</string>
+    <string name="xray_config">Xray config</string>
+    <string name="xray_masque_config">Xray config (v26.10.21+)</string>
+    <string name="three_x_ui_config">3x-ui config</string>
+    <string name="sing_box_config">sing-box config</string>
 </resources>

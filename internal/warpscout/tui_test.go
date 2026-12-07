@@ -13,15 +13,15 @@ import (
 )
 
 func TestScanModelFeed(t *testing.T) {
-	var m tea.Model = newScanModel(nil, false)
+	var m tea.Model = newScanModel(nil, protoRun{}, false, false, "")
 
 	step := func(msg tea.Msg) { m, _ = m.Update(msg) }
 
 	step(barBeginMsg{label: "Phase 2", total: 3})
-	step(foundMsg{endpoint: "a:2408", epPing: 50 * time.Millisecond})
-	step(foundMsg{endpoint: "b:2408", epPing: 20 * time.Millisecond})
-	step(foundMsg{endpoint: "c:2408", epPing: 0})
-	step(foundMsg{endpoint: "d:2408", epPing: 20 * time.Millisecond})
+	step(foundMsg{result: endpointResult{endpoint: "a:2408", epPing: 50 * time.Millisecond}})
+	step(foundMsg{result: endpointResult{endpoint: "b:2408", epPing: 20 * time.Millisecond}})
+	step(foundMsg{result: endpointResult{endpoint: "c:2408", epPing: 0}})
+	step(foundMsg{result: endpointResult{endpoint: "d:2408", epPing: 20 * time.Millisecond}})
 	step(probedMsg{})
 	step(probedMsg{})
 	step(probedMsg{})
@@ -49,24 +49,20 @@ func TestScanModelFeed(t *testing.T) {
 }
 
 func TestScanModelFitsWindow(t *testing.T) {
-	var m tea.Model = newScanModel(nil, false)
-	m, _ = m.Update(tea.WindowSizeMsg{Width: 60, Height: 20})
+	var m tea.Model = newScanModel(nil, protoRun{}, false, false, "")
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 60, Height: 26})
 	m, _ = m.Update(barBeginMsg{label: "Phase 2", total: 200})
 	for i := 0; i < 200; i++ {
-		m, _ = m.Update(foundMsg{
-			endpoint: fmt.Sprintf("1.2.3.%d:2408", i),
-			epPing:   time.Duration(i) * time.Millisecond,
-			exit:     fmt.Sprintf("C%d", i%9),
-			colo:     fmt.Sprintf("N%d", i%9),
-		})
+		ep, exit, colo := fmt.Sprintf("1.2.3.%d:2408", i), fmt.Sprintf("C%d", i%9), fmt.Sprintf("N%d", i%9)
+		m, _ = m.Update(foundMsg{exit: exit, colo: colo, result: endpointResult{endpoint: ep, epPing: time.Duration(i) * time.Millisecond, exit: metaResult{loc: exit, colo: colo}}})
 	}
 
 	lines := strings.Count(m.(scanModel).View(), "\n")
-	if lines > 20 {
-		t.Errorf("view = %d lines, want <= 20 (window height)", lines)
+	if lines > 26 {
+		t.Errorf("view = %d lines, want <= 26 (window height)", lines)
 	}
-	if lines < 10 {
-		t.Errorf("view = %d lines, wastes a 20-line window", lines)
+	if lines < 20 {
+		t.Errorf("view = %d lines, wastes a 26-line window", lines)
 	}
 
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 60, Height: 60})
@@ -76,17 +72,12 @@ func TestScanModelFitsWindow(t *testing.T) {
 }
 
 func TestScanModelExpandFeed(t *testing.T) {
-	var m tea.Model = newScanModel(nil, false)
-	m, _ = m.Update(tea.WindowSizeMsg{Width: 70, Height: 20})
+	var m tea.Model = newScanModel(nil, protoRun{}, false, false, "")
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 70, Height: 29})
 	m, _ = m.Update(stepMsg{done: true, label: "Phase 1", summary: "2408"})
 	m, _ = m.Update(barBeginMsg{label: "Phase 2", total: 200})
 	for i := 0; i < 60; i++ {
-		m, _ = m.Update(foundMsg{
-			endpoint: fmt.Sprintf("1.2.3.%d:2408", i),
-			epPing:   time.Duration(i) * time.Millisecond,
-			exit:     "DE",
-			colo:     "FRA",
-		})
+		m, _ = m.Update(foundMsg{exit: "DE", colo: "FRA", result: endpointResult{endpoint: fmt.Sprintf("1.2.3.%d:2408", i), epPing: time.Duration(i) * time.Millisecond, exit: metaResult{loc: "DE", colo: "FRA"}}})
 	}
 
 	before := strings.Count(m.(scanModel).View(), "\n")
@@ -99,39 +90,46 @@ func TestScanModelExpandFeed(t *testing.T) {
 	if rows := strings.Count(v, ":2408"); rows <= 9 {
 		t.Errorf("feed = %d rows after f, want more than the 9 it had", rows)
 	}
-	if lines := strings.Count(v, "\n"); lines > 20 || lines != before {
+	if lines := strings.Count(v, "\n"); lines > 29 || lines != before {
 		t.Errorf("view = %d lines after f, want %d (window height)", lines, before)
 	}
 }
 
 func TestScanModelDropsFeedOnDone(t *testing.T) {
-	sm := newScanModel(nil, false)
+	sm := newScanModel(nil, protoRun{}, false, false, "")
 	sm.dropLists = true
 	var m tea.Model = sm
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 70, Height: 30})
-	m, _ = m.Update(foundMsg{endpoint: "1.2.3.4:2408", exit: "DE", colo: "FRA"})
+	m, _ = m.Update(foundMsg{exit: "DE", colo: "FRA", result: endpointResult{endpoint: "1.2.3.4:2408", exit: metaResult{loc: "DE", colo: "FRA"}}})
 	m, _ = m.Update(barEndMsg{label: "Phase 2", summary: "done"})
 	m, _ = m.Update(doneMsg{})
 
-	v := m.(scanModel).View()
-	if strings.Contains(v, ":2408") || strings.Contains(v, "NODES") {
-		t.Error("the feed and the node panel should go once the report repeats them")
+	if v := m.(scanModel).View(); v != "" {
+		t.Errorf("view = %q, want it cleared for the report that repeats it", v)
 	}
-	if !strings.Contains(v, "Phase 2") {
-		t.Error("the phase lines should stay")
+
+	m, _ = m.Update(stepMsg{fail: true, summary: "no reachable WARP port"})
+	if v := m.(scanModel).View(); !strings.Contains(v, "no reachable WARP port") {
+		t.Errorf("view = %q, want the failure kept", v)
 	}
 }
 
-func TestScanModelCounts(t *testing.T) {
-	var m tea.Model = newScanModel(nil, false)
+func TestScanModelHidesTorn(t *testing.T) {
+	var m tea.Model = newScanModel(nil, protoRun{}, false, false, "")
 	m, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	m, _ = m.Update(barBeginMsg{label: "Phase 2", total: 10})
-	m, _ = m.Update(foundMsg{endpoint: "a:2408", exit: "DE", colo: "FRA"})
-	m, _ = m.Update(foundMsg{endpoint: "b:2408", exit: "RU", colo: "DME"})
-	m, _ = m.Update(foundMsg{endpoint: "c:2408", exit: "NL", colo: "AMS", torn: true})
+	m, _ = m.Update(barBeginMsg{label: "Phase 2", total: 10, kind: barVerify})
+	m, _ = m.Update(foundMsg{exit: "DE", colo: "FRA", result: endpointResult{endpoint: "a:2408", exit: metaResult{loc: "DE", colo: "FRA"}}})
+	m, _ = m.Update(foundMsg{exit: "NL", colo: "AMS", torn: true, result: endpointResult{endpoint: "c:2408", exit: metaResult{loc: "NL", colo: "AMS"}}})
 
-	if got := m.(scanModel).counts(); got != "   working 2 · torn 1 · nodes 2" {
-		t.Errorf("counts() = %q", got)
+	v := m.(scanModel).View()
+	if !strings.Contains(v, "a:2408") || strings.Contains(v, "c:2408") {
+		t.Errorf("view = %q, want the working endpoint and not the torn one", v)
+	}
+
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	v = m.(scanModel).View()
+	if !strings.Contains(v, "DE › FRA") || strings.Contains(v, "a:2408") {
+		t.Errorf("view = %q, want n to swap the feed for the node pairs", v)
 	}
 }
 
@@ -146,14 +144,17 @@ func TestScanModelElapsed(t *testing.T) {
 		t.Errorf("since(now) = %q, want empty under a second", got)
 	}
 
-	var m tea.Model = newScanModel(nil, false)
-	m, _ = m.Update(barBeginMsg{label: "Phase 2", total: 10})
+	var m tea.Model = newScanModel(nil, protoRun{}, false, false, "")
+	m, _ = m.Update(barBeginMsg{label: "Speedtest", total: 10, kind: barSpeed})
 	sm := m.(scanModel)
 	sm.barAt = time.Now().Add(-time.Minute)
-	m, _ = tea.Model(sm).Update(barEndMsg{label: "Phase 2", summary: "8 working"})
+	if v := sm.View(); !strings.Contains(v, "0 / 10") || !strings.Contains(v, "1m0s") {
+		t.Errorf("view = %q, want the bar's count and elapsed time", v)
+	}
 
-	if lines := m.(scanModel).lines; !strings.Contains(lines[len(lines)-1], "in 1m0s") {
-		t.Errorf("phase line = %q, want an elapsed suffix", lines[len(lines)-1])
+	m, _ = m.Update(barBeginMsg{label: "Phase 2", total: 10, kind: barVerify})
+	if v := m.(scanModel).View(); strings.Contains(v, "0 / 10") {
+		t.Errorf("view = %q, want no count on the verify bar, WORKING carries it", v)
 	}
 }
 
@@ -176,15 +177,15 @@ func TestPlainProgress(t *testing.T) {
 }
 
 func TestScanModelNodes(t *testing.T) {
-	var m tea.Model = newScanModel(nil, false)
+	var m tea.Model = newScanModel(nil, protoRun{}, false, false, "")
 
 	step := func(msg tea.Msg) { m, _ = m.Update(msg) }
 
-	step(foundMsg{endpoint: "a:2408", exit: "DE", colo: "FRA"})
-	step(foundMsg{endpoint: "b:2408", exit: "RU", colo: "DME"})
-	step(foundMsg{endpoint: "c:2408", exit: "RU", colo: "DME"})
-	step(foundMsg{endpoint: "d:2408", exit: "NL", colo: "AMS", torn: true})
-	step(foundMsg{endpoint: "e:2408"})
+	step(foundMsg{exit: "DE", colo: "FRA", result: endpointResult{endpoint: "a:2408", exit: metaResult{loc: "DE", colo: "FRA"}}})
+	step(foundMsg{exit: "RU", colo: "DME", result: endpointResult{endpoint: "b:2408", exit: metaResult{loc: "RU", colo: "DME"}}})
+	step(foundMsg{exit: "RU", colo: "DME", result: endpointResult{endpoint: "c:2408", exit: metaResult{loc: "RU", colo: "DME"}}})
+	step(foundMsg{exit: "NL", colo: "AMS", torn: true, result: endpointResult{endpoint: "d:2408", exit: metaResult{loc: "NL", colo: "AMS"}}})
+	step(foundMsg{result: endpointResult{endpoint: "e:2408"}})
 
 	nodes := m.(scanModel).nodes
 	want := []nodeStat{{"RU", "DME", 2}, {"DE", "FRA", 1}}
@@ -195,5 +196,25 @@ func TestScanModelNodes(t *testing.T) {
 		if nodes[i] != want[i] {
 			t.Errorf("nodes[%d] = %v, want %v", i, nodes[i], want[i])
 		}
+	}
+}
+
+func TestScanModelSpeedInPlace(t *testing.T) {
+	ph := phaseResult{results: []endpointResult{
+		{endpoint: "a:2408", ok: true, durable: true, epPing: 10 * time.Millisecond, exit: metaResult{loc: "DE", colo: "FRA"}},
+		{endpoint: "b:2408", ok: true, durable: true, epPing: 20 * time.Millisecond, exit: metaResult{loc: "SE", colo: "ARN"}},
+		{endpoint: "c:2408"},
+	}}
+	var m tea.Model = newScanModel(nil, protoRun{}, false, true, "").seeded(ph)
+	m, _ = m.Update(barBeginMsg{total: 2, kind: barSpeed})
+	m, _ = m.Update(speedMsg{endpoint: "b:2408", measuring: true})
+	if sm := m.(scanModel); sm.measuring != "b:2408" || len(sm.feed) != 2 || sm.verified != 3 {
+		t.Fatalf("measuring = %q, feed = %d, verified = %d; want b:2408, 2, 3", sm.measuring, len(sm.feed), sm.verified)
+	}
+	m, _ = m.Update(speedMsg{endpoint: "b:2408", mbps: 90})
+
+	sm := m.(scanModel)
+	if sm.measuring != "" || sm.feed[1].speed != 90 || sm.feed[0].endpoint != "a:2408" {
+		t.Errorf("feed = %+v, want b:2408 filled in place at 90 and a:2408 still first", sm.feed)
 	}
 }

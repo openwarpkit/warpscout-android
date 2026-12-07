@@ -27,12 +27,23 @@ class ReportScreenTest {
     fun offersAmneziaVpnAlongsideNativeAndMihomoOnlyForCompatibleScans() {
         for (protocol in listOf("wg", "awg", "awg31")) {
             val options = StoredScanOptions(protocol = protocol)
-            assertEquals(listOf(if (protocol == "wg") "wireguard" else "amneziawg", "mihomo", "amneziavpn"),
+            val additional = if (protocol == "wg") listOf("xray", "sing-box") else listOf("xray-3x-ui")
+            assertEquals(listOf(if (protocol == "wg") "wireguard" else "amneziawg", "mihomo", "amneziavpn") + additional,
                 reportConfigFormats(protocol, options))
-            assertEquals(listOf(nativeConfigFormat(protocol, options), "mihomo"),
+            assertEquals(listOf(nativeConfigFormat(protocol, options), "mihomo") + additional,
                 reportConfigFormats(protocol, options.copy(throughEndpoint = "192.0.2.1:2408", innerProtocol = "wg")))
         }
-        assertEquals(listOf("usque", "mihomo"), reportConfigFormats("masque-h2", StoredScanOptions()))
+        assertEquals(listOf("usque", "mihomo", "xray-masque"), reportConfigFormats("masque-h2", StoredScanOptions()))
+        val nestedAwg = StoredScanOptions(protocol = "wg", throughEndpoint = "192.0.2.1:2408", innerProtocol = "awg31")
+        assertEquals(listOf("amneziawg", "mihomo"), reportConfigFormats("wg", nestedAwg))
+        assertEquals(false, "sing-box" in reportConfigFormats("wg", StoredScanOptions(dns = listOf("192.0.2.1"))))
+    }
+
+    @Test
+    fun usesEndpointPingWhenDisplayedTunnelPingsMatch() {
+        val first = ReportEndpoint("a", "", "N", "", "", 45.0, 20.11, 0.0, 0.0, true, true)
+        val second = first.copy(endpoint = "b", endpointPingMs = 12.0, tunnelPingMs = 20.14)
+        assertEquals(second, bestEndpointsByNode(listOf(first, second)).single())
     }
 
     @Test

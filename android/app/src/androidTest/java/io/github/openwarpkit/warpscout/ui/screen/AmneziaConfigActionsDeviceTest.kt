@@ -17,12 +17,18 @@ class AmneziaConfigActionsDeviceTest {
 
     @Test fun savesWireGuardConfigurationsWithTheirConfExtension() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        for (format in listOf("wireguard", "amneziawg")) {
-            val name = io.github.openwarpkit.warpscout.data.configFileName(42, format)
+        val formats = mapOf("wireguard" to "wg.conf", "amneziawg" to "awg.conf", "amneziavpn" to "av.vpn",
+            "mihomo" to "mh.yaml", "usque" to "us.json", "xray" to "xr.json", "xray-masque" to "xr.json",
+            "xray-3x-ui" to "xr.json", "sing-box" to "sb.json")
+        for ((format, pattern) in formats) {
+            val name = io.github.openwarpkit.warpscout.data.configFileName(format)
+            val extension = pattern.substringAfter('.')
+            val prefix = pattern.substringBefore('.')
+            assertEquals(true, name.matches(Regex("""WARP${prefix}[0-9]{3}\.${extension}""")))
             val intent = CreateConfigFile.createIntent(context, name)
             assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
-            assertEquals("application/octet-stream", intent.type)
-            assertEquals("warpscout-$format-42.conf", intent.getStringExtra(Intent.EXTRA_TITLE))
+            assertEquals(if (extension == "json") "application/json" else "application/octet-stream", intent.type)
+            assertEquals(name, intent.getStringExtra(Intent.EXTRA_TITLE))
         }
     }
 

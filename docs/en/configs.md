@@ -66,12 +66,23 @@ warpscout scan -p awg -conf warp.conf -dns 9.9.9.9,149.112.112.112
 | `native`      | The default: a `.conf` for `wg`/`awg`, a `config.json` for [usque](https://github.com/Diniboy1123/usque) under MASQUE |
 | `mihomo`      | A `proxies:` block for [mihomo](https://github.com/MetaCubeX/mihomo), which speaks both AmneziaWG and MASQUE |
 | `mihomo-json` | The same proxies as a JSON array                                                                        |
+| `xray`        | A JSON array of outbounds for [Xray](https://github.com/XTLS/Xray-core) and [3x-ui](https://github.com/MHSanaei/3x-ui) |
+| `sing-box`    | A JSON array of endpoints for [sing-box](https://github.com/SagerNet/sing-box), `wg` only                 |
 
 ```sh
 warpscout scan -p awg -conf warp.yaml -conf-type mihomo
 warpscout scan -p masque -conf warp.yaml -conf-type mihomo
 warpscout scan -p awg -conf - -conf-type mihomo-json | jq '.[0]'
 ```
+
+Under `xray`, `wg` works in any Xray and MASQUE needs Xray-core v26.10.21 or newer. Xray itself has no AmneziaWG, so `awg` and `awg31` come out as an `amneziawg` outbound that only 3x-ui understands: paste it into the panel's outbounds, every field is already filled in as needed.
+
+```sh
+warpscout scan -p awg -conf - -conf-type xray
+warpscout scan -p masque -conf - -conf-type xray
+```
+
+`sing-box` writes `wg` only: sing-box has no AmneziaWG, and MASQUE comes once its sing-box client leaves alpha. sing-box takes resolvers from its own `dns` section, so `-dns` does not combine with this format. Both formats always write `MTU`, 1280 by default.
 
 ## Your own addresses
 
@@ -87,13 +98,13 @@ IPv4 ranges wider than `/20` are rejected, and IPv4 cannot be mixed with IPv6 in
 
 ## The speed phase
 
-`-speed` adds the `SPEED` column - download speed measured inside the tunnel:
+`-speed` adds the `Mbps` column - download speed measured inside the tunnel:
 
 ```sh
 warpscout scan -p awg -P -speed
 ```
 
-It is a separate phase after the scan, and it measures one endpoint at a time - otherwise you would be measuring your own uplink divided by the number of tunnels. Exactly the endpoints that reach the output are measured: the best in each subnet for the console table, plus the best on each node for the report file. The other rows keep a `-`, and the phase costs about three seconds per endpoint.
+It is a separate phase after the scan, and it measures one endpoint at a time - otherwise you would be measuring your own uplink divided by the number of tunnels. Exactly the endpoints that reach the output are measured: the rows of the on-screen table, plus the best on each node for the report file. The figures appear right in the scan table, the other rows keep a `-`. The phase costs about three seconds per endpoint.
 
 ![WARPSCOUT speedtest phase](../../.github/assets/warpscout-speed.png)
 
@@ -109,7 +120,7 @@ That flag runs the speed phase by itself, so the scan takes as long as with `-sp
 
 ## The report file
 
-Besides the on-screen tables WARPSCOUT writes `warpscout-report-<timestamp>.txt`: a commented header, then every working endpoint, then the torn-down ones, and the best endpoint per node at the end. A flat list with no box drawing, easy to feed to `awk` and friends.
+Besides the on-screen tables WARPSCOUT writes `warpscout-report-<timestamp>.txt`: a commented header, then every working endpoint, then the torn-down ones, and the best endpoint per node at the end. A flat list with no box drawing, easy to feed to `awk` and friends. The columns are the on-screen ones, except that `LOCATION` comes last: it is the one with spaces in it.
 
 `-o FILE` changes the name, `-no-report` skips the file. `-best`, `-conf -`, `-json` and `-stream-json` suppress it on their own, and `-o` forces it back on.
 

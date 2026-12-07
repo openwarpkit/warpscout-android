@@ -5,46 +5,58 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/lipgloss/table"
 )
 
 var (
 	dimColor    = lipgloss.Color("240")
+	faintColor  = lipgloss.Color("238")
 	okColor     = lipgloss.Color("42")
 	failColor   = lipgloss.Color("196")
 	warnColor   = lipgloss.Color("214")
 	accentColor = lipgloss.Color("39")
+	violetColor = lipgloss.Color("141")
 )
 
 type conStyles struct {
-	title, dim, ok, fail, warn, accent, box, cell lipgloss.Style
+	title, dim, faint, ok, fail, warn, accent, violet, box lipgloss.Style
 }
 
 func newConStyles(r *lipgloss.Renderer) conStyles {
 	return conStyles{
 		title:  r.NewStyle().Bold(true),
 		dim:    r.NewStyle().Foreground(dimColor),
+		faint:  r.NewStyle().Foreground(faintColor),
 		ok:     r.NewStyle().Foreground(okColor),
 		fail:   r.NewStyle().Foreground(failColor),
 		warn:   r.NewStyle().Foreground(warnColor),
 		accent: r.NewStyle().Foreground(accentColor),
+		violet: r.NewStyle().Foreground(violetColor),
 		box:    r.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(dimColor).Padding(0, 1),
-		cell:   r.NewStyle().Padding(0, 1),
 	}
 }
 
 const projectURL = "https://github.com/vernette/warpscout"
 
 const (
-	statusOK = iota
-	statusTorn
-	statusNone
+	col1W         = 24
+	col2W         = 37
+	epPingColW    = 15
+	tunPingColW   = 13
+	lossColW      = 6
+	speedColW     = 4
+	nodeColW      = 6
+	colGap        = 2
+	flagW         = 3 // "🇩🇪 " in front of LOCATION under -emoji
+	headerDivider = " · "
+	highLoss      = 0.2
+	slowMbps      = 20
 )
 
 type endpointResult struct {
@@ -84,7 +96,7 @@ func tunFields(tunPing, loss string, ping bool) string {
 	if !ping {
 		return ""
 	}
-	return fmt.Sprintf("%-9s %-6s ", tunPing, loss)
+	return fmt.Sprintf("%-11s %-6s ", tunPing, loss)
 }
 
 func tunFieldsOf(r endpointResult, ping bool) string {
@@ -111,21 +123,7 @@ func speedField(s string, show bool) string {
 	if !show {
 		return ""
 	}
-	return fmt.Sprintf("%-11s ", s)
-}
-
-func speedCells(r endpointResult, show bool) []string {
-	if !show {
-		return nil
-	}
-	return []string{speedStr(r.speed)}
-}
-
-func speedHeaders(show bool) []string {
-	if !show {
-		return nil
-	}
-	return []string{"SPEED"}
+	return fmt.Sprintf("%-5s ", s)
 }
 
 func sortNote(ping bool) string {
@@ -148,6 +146,13 @@ func bestNote(ping bool) string {
 	return "lowest ping to the endpoint"
 }
 
+func shownLatency(d time.Duration) time.Duration {
+	if d < time.Millisecond {
+		return d.Round(subMsPrecision)
+	}
+	return d.Truncate(time.Millisecond)
+}
+
 func latencyStr(d time.Duration) string {
 	if d <= 0 {
 		return "?"
@@ -160,8 +165,6 @@ func latencyStr(d time.Duration) string {
 
 func (r endpointResult) working() bool  { return r.ok && r.durable }
 func (r endpointResult) tornDown() bool { return r.ok && !r.durable }
-
-func noFlag(string) string { return "" }
 
 func withFlag(flag, code string) string {
 	if flag == "" {
@@ -235,25 +238,26 @@ func filterResults(ph phaseResult, keep func(endpointResult) bool) phaseResult {
 			kept = append(kept, r)
 		}
 	}
-	return phaseResult{ph.run, kept}
+	ph.results = kept
+	return ph
 }
 
 func workingSorted(results []endpointResult) []endpointResult {
-	return filterSorted(results, endpointResult.working)
+	return filterSorted(results, endpointResult.working, lessByLossRTT)
 }
 
 func tornSorted(results []endpointResult) []endpointResult {
-	return filterSorted(results, endpointResult.tornDown)
+	return filterSorted(results, endpointResult.tornDown, lessByLossRTT)
 }
 
-func filterSorted(results []endpointResult, keep func(endpointResult) bool) []endpointResult {
+func filterSorted(results []endpointResult, keep func(endpointResult) bool, less func(endpointResult, endpointResult) bool) []endpointResult {
 	out := make([]endpointResult, 0, len(results))
 	for _, r := range results {
 		if keep(r) {
 			out = append(out, r)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return lessByLossRTT(out[i], out[j]) })
+	sort.Slice(out, func(i, j int) bool { return less(out[i], out[j]) })
 	return out
 }
 
@@ -265,6 +269,8 @@ const (
 var bestKeys = []string{bestKeyPing, bestKeySpeed}
 
 var bestBy = bestKeyPing
+
+const subMsPrecision = 10 * time.Microsecond
 
 // Loss before ping, mirroring CloudflareWarpSpeedTest. Unmeasured endpoints
 // carry loss 0, so without -tun-ping this degrades to ping-only ordering.
@@ -278,8 +284,11 @@ func lessByLossRTT(a, b endpointResult) bool {
 	if a.loss != b.loss {
 		return a.loss < b.loss
 	}
-	if a.sortPing() != b.sortPing() {
-		return lessDur(a.sortPing(), b.sortPing())
+	if pa, pb := shownLatency(a.sortPing()), shownLatency(b.sortPing()); pa != pb {
+		return lessDur(pa, pb)
+	}
+	if a.measured && b.measured && a.epPing != b.epPing {
+		return lessDur(a.epPing, b.epPing)
 	}
 	return a.endpoint < b.endpoint
 }
@@ -317,13 +326,6 @@ func lessByTelegram(a, b endpointResult) bool {
 	return a.endpoint < b.endpoint
 }
 
-func lessLossDur(la float32, da time.Duration, lb float32, db time.Duration) bool {
-	if la != lb {
-		return la < lb
-	}
-	return lessDur(da, db)
-}
-
 func lessDur(a, b time.Duration) bool {
 	if (a <= 0) != (b <= 0) {
 		return a > 0
@@ -342,8 +344,8 @@ func bestByPing(picks []endpointResult) endpointResult {
 }
 
 const (
-	reportRowFmt   = "%-22s %-13s %s%s%-10s %-6s %s\n"
-	nodePickRowFmt = "%-6s %-22s %-13s %s%s%-10s %s\n"
+	// LOCATION last: it is the one field with spaces, so awk can take $1..$N before it.
+	reportRowFmt = "%-22s %-5s %-8s %-13s %s%s%s\n"
 )
 
 func writeHeader(w io.Writer, working, probed int, ping, speed bool) {
@@ -356,17 +358,17 @@ func writeHeader(w io.Writer, working, probed int, ping, speed bool) {
 		fmt.Fprintln(w, "# ENDPOINT PING = ICMP ping to the endpoint address from this host, no tunnel involved")
 	}
 	if ping {
-		fmt.Fprintf(w, "# TUN PING / LOSS = RTT and packet loss measured inside the tunnel, to %s\n", pingTargetLabel())
+		fmt.Fprintf(w, "# TUNNEL PING / LOSS = RTT and packet loss measured inside the tunnel, to %s\n", pingTargetLabel())
 	}
 	if speed {
 		note := "the ordering does not depend on it"
 		if bestBy == bestKeySpeed {
 			note = "only the endpoints the tables pick are measured, so the rest sort last"
 		}
-		fmt.Fprintf(w, "# SPEED = download throughput measured inside the tunnel; %s\n", note)
+		fmt.Fprintf(w, "# Mbps = download throughput measured inside the tunnel; %s\n", note)
 	}
 	fmt.Fprintln(w, "# SEEN AS = region external services see through the tunnel")
-	fmt.Fprintln(w, "# NODE / NODE LOCATION = Cloudflare WARP edge node the tunnel landed on, and where it sits")
+	fmt.Fprintln(w, "# NODE / LOCATION = Cloudflare WARP edge node the tunnel landed on, and where it sits")
 	fmt.Fprintln(w, "# One /24 pool can land on several different nodes - NODE is per endpoint, not per subnet")
 }
 
@@ -394,9 +396,9 @@ func writeFullReport(w io.Writer, results []endpointResult, ping bool) {
 }
 
 func writeRows(w io.Writer, results []endpointResult, ping, speed bool) {
-	fmt.Fprintf(w, reportRowFmt, "ENDPOINT", "ENDPOINT PING", tunFields("TUN PING", "LOSS", ping), speedField("SPEED", speed), "SEEN AS", "NODE", "NODE LOCATION")
+	fmt.Fprintf(w, reportRowFmt, "ENDPOINT", "NODE", "SEEN AS", "ENDPOINT PING", tunFields("TUNNEL PING", "LOSS", ping), speedField("Mbps", speed), "LOCATION")
 	for _, r := range results {
-		fmt.Fprintf(w, reportRowFmt, r.endpoint, r.epPingStr(), tunFieldsOf(r, ping), speedField(speedStr(r.speed), speed), exitRegion(r.exit), exitColo(r.exit), exitColoLocation(r.exit))
+		fmt.Fprintf(w, reportRowFmt, r.endpoint, exitColo(r.exit), exitRegion(r.exit), r.epPingStr(), tunFieldsOf(r, ping), speedField(mbpsStr(r.speed), speed), exitColoLocation(r.exit))
 	}
 }
 
@@ -414,179 +416,276 @@ func writeConsole(w io.Writer, ph phaseResult, r *lipgloss.Renderer, ping bool) 
 	st := newConStyles(r)
 	results := ph.results
 	working := workingSorted(results)
-	torn := tornSorted(results)
+	fmt.Fprintln(w, header(st, ph.run, ping, ""))
 	fmt.Fprintln(w)
+	fmt.Fprintln(w, stats(st, ph, working, col3W(ping, anySpeed(results))))
+	// Torn down endpoints only show up in the WORKING count, so it stays when none work.
 	if len(working) == 0 {
-		fmt.Fprintln(w, st.fail.Render("No working endpoints found."))
-		writeTornNote(w, st, len(torn))
+		fmt.Fprintln(w, "\n"+st.fail.Render("No working endpoints found."))
 		return
 	}
-
-	fmt.Fprintln(w, banner(st))
-	fmt.Fprintln(w)
-	fmt.Fprintf(w, "Proto:     %s\n", st.accent.Render(protoLine(ph.run)))
-	writeJunkNote(w, st, ph.run)
-	fmt.Fprintf(w, "Nodes:     %s\n", st.accent.Render(uniqueSorted(working, func(r endpointResult) string { return r.exit.colo }, noFlag)))
-	fmt.Fprintf(w, "Seen as:   %s\n", st.accent.Render(uniqueSorted(working, func(r endpointResult) string { return r.exit.loc }, flagEmoji)))
-	if ping {
-		fmt.Fprintf(w, "Ping to:   %s\n", st.accent.Render(pingTargetLabel()))
-	}
-	fmt.Fprintf(w, "Working:   %s\n", st.ok.Render(strconv.Itoa(len(working)))+st.dim.Render(" / ")+strconv.Itoa(len(results))+" probed")
-	writeTornNote(w, st, len(torn))
-	writePicksTable(w, st, working, torn, ping)
+	writePicksTable(w, st, working, ping)
 }
 
-func protoLine(run protoRun) string {
+func fit(s string, w int) string {
+	return s + strings.Repeat(" ", max(0, w-lipgloss.Width(s)))
+}
+
+func col2Width() int {
+	if showEmoji {
+		return col2W + flagW
+	}
+	return col2W
+}
+
+func gridRow(a, b, c string) string {
+	return strings.TrimRight(fit(a, col1W)+" "+fit(b, col2Width())+" "+c, " ")
+}
+
+func col3W(ping, speed bool) int {
+	w := epPingColW
+	if ping {
+		w += tunPingColW + lossColW
+	}
+	if speed {
+		w += speedColW
+	}
+	return w
+}
+
+func protoName(run protoRun) string {
 	name := strings.ToUpper(run.name)
 	if outer == nil {
 		return name
 	}
-	return fmt.Sprintf("%s via %s (%s)", name, strings.ToUpper(outer.run.name), outer.endpoint)
+	return name + " via " + strings.ToUpper(outer.run.name)
 }
 
-func writeJunkNote(w io.Writer, st conStyles, run protoRun) {
-	if outer != nil && outer.run.isAWG() {
+func i1Short() string {
+	if genI1Label != "" {
+		return "I1 " + genI1Label
+	}
+	switch awgI1 {
+	case "":
+		return "no I1"
+	case i1Default:
+		return "I1 iCloud"
+	}
+	return "I1 custom"
+}
+
+// The protocol-specific setting: junk for awg (the outer's under -through), the SNI for masque.
+func protoParam(st conStyles, run protoRun) (label, value string) {
+	if outer != nil {
 		run = outer.run
 	}
-	if !run.isAWG() {
-		return
+	switch {
+	case run.isAWG():
+		return "JUNK", fmt.Sprintf("jc=%d jmin=%d jmax=%d", awgJc, awgJmin, awgJmax) + st.faint.Render(headerDivider) + i1Short()
+	case run.isMASQUE():
+		return "SNI", masqueSNI
 	}
-	fmt.Fprintf(w, "Junk:      %s %s\n",
-		st.accent.Render(fmt.Sprintf("jc=%d jmin=%d jmax=%d", awgJc, awgJmin, awgJmax)),
-		st.dim.Render("("+i1Note()+")"))
+	return "", ""
 }
 
-func writeTornNote(w io.Writer, st conStyles, n int) {
-	if n == 0 {
-		return
+func header(st conStyles, run protoRun, ping bool, note string) string {
+	divider := st.faint.Render(headerDivider)
+	credit := st.accent.Bold(true).Render("warpscout") + divider +
+		st.dim.Render("Made with ") + st.fail.Render("<3") + st.dim.Render(" by vernette") + divider +
+		st.accent.Render(strings.TrimPrefix(projectURL, "https://"))
+	paramLabel, param := protoParam(st, run)
+	if note != "" {
+		paramLabel += "  " + note
 	}
-	fmt.Fprintf(w, "%-11s%s\n", "Torn down:", st.warn.Render(fmt.Sprintf("%d (handshake ok, then cut mid-stream)", n)))
+	labels := []string{"PROTOCOL", paramLabel, ""}
+	values := []string{st.title.Render(protoName(run)), param, ""}
+	if ping {
+		labels[2], values[2] = "TUNNEL PING TO", pingTargetLabel()
+	}
+	rows := []string{credit, "",
+		gridRow(st.dim.Render(labels[0]), st.dim.Render(labels[1]), st.dim.Render(labels[2])),
+		gridRow(values[0], values[1], values[2])}
+	if outer != nil {
+		rows = append(rows, "", st.dim.Render("THROUGH"), outer.endpoint)
+	}
+	return strings.Join(rows, "\n")
 }
 
-func banner(st conStyles) string {
-	heart := "<3"
-	if showEmoji {
-		// U+2764 with VS16 measures as one cell but renders as two, so the box
-		// misaligns - a U+1F49x heart is measured and rendered the same width.
-		heart = "💕"
+// Items that fit in w, the rest as "+N".
+func truncList(items []string, w int) string {
+	out := ""
+	for i, it := range items {
+		next := strings.TrimSpace(out + " " + it)
+		rest := ""
+		if i < len(items)-1 {
+			rest = fmt.Sprintf(" +%d", len(items)-i-1)
+		}
+		if len(next)+len(rest) > w {
+			return strings.TrimSpace(fmt.Sprintf("%s +%d", out, len(items)-i))
+		}
+		out = next
 	}
-	credit := st.dim.Render("Made with ") + st.fail.Render(heart) + st.dim.Render(" by vernette")
-	return st.box.Render(lipgloss.JoinVertical(lipgloss.Center,
-		st.title.Render("WARPSCOUT"),
-		credit,
-		st.dim.Render(projectURL),
-	))
+	return out
 }
 
-type pickRow struct {
-	cells   []string
-	status  int
-	loss    float32
-	latency time.Duration
-	speed   float64
+// masque skips phase 1, so its ports are the ones that carried data.
+func shownPorts(ph phaseResult, working []endpointResult) []int {
+	if !ph.run.isMASQUE() {
+		return slices.Sorted(slices.Values(ph.ports))
+	}
+	var ports []int
+	for _, r := range working {
+		if ap, err := netip.ParseAddrPort(r.endpoint); err == nil && !slices.Contains(ports, int(ap.Port())) {
+			ports = append(ports, int(ap.Port()))
+		}
+	}
+	slices.Sort(ports)
+	return ports
 }
 
-func tunCells(r endpointResult, ping bool) []string {
-	if !ping {
-		return nil
-	}
-	return []string{r.tunPingStr(), r.lossStr()}
+func primaryBlocked(ph phaseResult) bool {
+	return ph.portsSet == "" && !ph.run.isMASQUE() && !slices.ContainsFunc(ph.ports, func(p int) bool { return slices.Contains(primaryWarpPorts, p) })
 }
 
-func tunHeaders(ping bool) []string {
-	if !ping {
-		return nil
-	}
-	return []string{"TUN PING", "LOSS"}
+func stats(st conStyles, ph phaseResult, working []endpointResult, w3 int) string {
+	nodes := uniqueSorted(working, func(r endpointResult) string { return r.exit.colo })
+	return statsGrid(st, w3, portsLabel(st, primaryBlocked(ph)),
+		workingCell(st, len(working), len(ph.results)), nodesCell(st, nodes), portsCell(st, shownPorts(ph, working), ph.portsSet, w3))
 }
 
-func metricCols(first, n int) map[int]bool {
-	cols := make(map[int]bool, n)
-	for i := 0; i < n; i++ {
-		cols[first+i] = true
-	}
-	return cols
+func statsGrid(st conStyles, w3 int, portsHead, working, nodes, ports string) string {
+	bar := func(s lipgloss.Style, w int) string { return s.Render(strings.Repeat("━", w)) }
+	return gridRow(st.title.Render("WORKING"), st.title.Render("NODES"), portsHead) + "\n" +
+		bar(st.ok, col1W) + " " + bar(st.accent, col2Width()) + " " + bar(st.violet, w3) + "\n" +
+		gridRow(working, nodes, ports)
 }
 
-func writePicksTable(w io.Writer, st conStyles, working, torn []endpointResult, ping bool) {
-	speed := anySpeed(working) || anySpeed(torn)
-	metrics := func(r endpointResult) []string {
-		return append(tunCells(r, ping), speedCells(r, speed)...)
+func portsLabel(st conStyles, blocked bool) string {
+	if blocked {
+		return st.title.Render("PORTS") + st.warn.Render("  primary blocked")
 	}
+	return st.title.Render("PORTS")
+}
 
-	var rows []pickRow
+func workingCell(st conStyles, working, probed int) string {
+	return st.ok.Bold(true).Render(strconv.Itoa(working)) + st.dim.Render(fmt.Sprintf(" / %d probed", probed))
+}
+
+func nodesCell(st conStyles, nodes []string) string {
+	count := strconv.Itoa(len(nodes))
+	return st.accent.Bold(true).Render(count) + st.dim.Render("  "+truncList(nodes, col2Width()-len(count)-2))
+}
+
+func portsCell(st conStyles, ports []int, set string, w3 int) string {
+	var names []string
+	for _, p := range ports {
+		names = append(names, strconv.Itoa(p))
+	}
+	cell := st.violet.Bold(true).Render(truncList(names, w3))
+	if set != "" {
+		cell += st.dim.Render("  set by " + set)
+	}
+	return cell
+}
+
+func consolePicks(working []endpointResult) []endpointResult {
+	var picks []endpointResult
 	for _, p := range pools {
-		subnet := p.String()
-		if picks := subnetEndpoints(working, p); len(picks) > 0 {
-			for _, r := range nodePicks(picks) {
-				cells := append([]string{subnet, r.endpoint, r.epPingStr()}, metrics(r)...)
-				cells = append(cells, exitRegion(r.exit), exitColo(r.exit), exitColoLocation(r.exit))
-				rows = append(rows, pickRow{cells, statusOK, r.loss, r.sortPing(), r.speed})
-			}
-			continue
-		}
-		if picks := subnetEndpoints(torn, p); len(picks) > 0 {
-			r := bestByPing(picks)
-			cells := append([]string{subnet, r.endpoint, r.epPingStr()}, metrics(r)...)
-			cells = append(cells, "torn down", "", "")
-			rows = append(rows, pickRow{cells, statusTorn, r.loss, r.sortPing(), r.speed})
-			continue
-		}
-		cells := []string{subnet, "no working endpoints", ""}
-		cells = append(cells, make([]string, len(tunHeaders(ping))+len(speedHeaders(speed)))...)
-		cells = append(cells, "", "", "")
-		rows = append(rows, pickRow{cells, statusNone, 0, 0, 0})
+		picks = append(picks, nodePicks(subnetEndpoints(working, p))...)
 	}
-	// Status first: a subnet with no result carries a synthetic 0% loss, which
-	// would otherwise sort it above a working endpoint that measured any loss.
-	sort.SliceStable(rows, func(i, j int) bool {
-		if rows[i].status != rows[j].status {
-			return rows[i].status < rows[j].status
-		}
-		if bestBy == bestKeySpeed && rows[i].speed != rows[j].speed {
-			return rows[i].speed > rows[j].speed
-		}
-		return lessLossDur(rows[i].loss, rows[i].latency, rows[j].loss, rows[j].latency)
-	})
-
-	headers := append([]string{"SUBNET", "ENDPOINT", "ENDPOINT PING"}, tunHeaders(ping)...)
-	headers = append(headers, speedHeaders(speed)...)
-	headers = append(headers, "SEEN AS", "NODE", "NODE LOCATION")
-	accentCols := metricCols(2, 1+len(tunHeaders(ping))+len(speedHeaders(speed)))
-
-	fmt.Fprintln(w, "\n"+st.title.Render("Best endpoint per subnet and node ("+bestNote(ping)+")"))
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(st.dim).
-		Headers(headers...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			if row == table.HeaderRow {
-				return st.cell.Bold(true)
-			}
-			switch rows[row].status {
-			case statusTorn:
-				return st.cell.Foreground(warnColor)
-			case statusNone:
-				if col == 1 {
-					return st.cell.Foreground(failColor)
-				}
-				return st.cell.Foreground(dimColor)
-			}
-			if col == 1 {
-				return st.cell.Bold(true)
-			}
-			if accentCols[col] {
-				return st.cell.Foreground(accentColor)
-			}
-			return st.cell
-		})
-	for _, pr := range rows {
-		t.Row(pr.cells...)
-	}
-	fmt.Fprintln(w, t.Render())
+	sort.Slice(picks, func(i, j int) bool { return lessByLossRTT(picks[i], picks[j]) })
+	return picks
 }
 
-func uniqueSorted(working []endpointResult, key func(endpointResult) string, flagFor func(string) string) string {
+func gridWidth(w3 int) int { return col1W + col2Width() + w3 + 2 }
+
+func mbpsStr(mbps float64) string {
+	if mbps <= 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%.0f", mbps)
+}
+
+func lossStyle(st conStyles, loss float32) lipgloss.Style {
+	switch {
+	case loss == 0:
+		return st.ok
+	case loss < highLoss:
+		return st.warn
+	}
+	return st.fail
+}
+
+func speedStyle(st conStyles, mbps float64) lipgloss.Style {
+	if mbps > 0 && mbps < slowMbps {
+		return st.warn
+	}
+	return lipgloss.Style{}
+}
+
+func metricHeads(ping, speed bool) string {
+	h := fit("ENDPOINT PING", epPingColW)
+	if ping {
+		h += fit("TUNNEL PING", tunPingColW) + fit("LOSS", lossColW)
+	}
+	if speed {
+		h += "Mbps"
+	}
+	return h
+}
+
+func metricCells(st conStyles, r endpointResult, ping, speed bool) string {
+	m := fit(r.epPingStr(), epPingColW)
+	if ping {
+		m += fit(r.tunPingStr(), tunPingColW) + fit(lossStyle(st, r.loss).Render(r.lossStr()), lossColW)
+	}
+	if speed {
+		m += speedStyle(st, r.speed).Render(mbpsStr(r.speed))
+	}
+	return m
+}
+
+func picksHead(st conStyles, locW int, ping, speed bool) string {
+	return gridRow(st.dim.Render("ENDPOINT"),
+		st.dim.Render(fit("NODE", nodeColW)+fit("LOCATION", locW)+"SEEN AS"),
+		st.dim.Render(metricHeads(ping, speed))) + "\n" +
+		st.faint.Render(strings.Repeat("─", gridWidth(col3W(ping, speed))))
+}
+
+func pickRow(st conStyles, r endpointResult, locW int, best, ping, speed bool) string {
+	addr := st.title
+	if best {
+		addr = st.accent.Bold(true)
+	}
+	node := st.faint.Render("-")
+	if r.exit != (metaResult{}) {
+		node = st.title.Render(fit(exitColo(r.exit), nodeColW)) + st.dim.Render(fit(exitColoLocation(r.exit), locW)) + st.title.Render(exitRegion(r.exit))
+	}
+	return gridRow(addr.Render(r.endpoint), node, metricCells(st, r, ping, speed))
+}
+
+func writePicksTable(w io.Writer, st conStyles, working []endpointResult, ping bool) {
+	speed := anySpeed(working)
+	picks := consolePicks(working)
+	locW := lipgloss.Width("LOCATION")
+	for _, r := range picks {
+		locW = max(locW, lipgloss.Width(exitColoLocation(r.exit)))
+	}
+	locW += colGap
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, picksHead(st, locW, ping, speed))
+	for i, r := range picks {
+		fmt.Fprintln(w, pickRow(st, r, locW, i == 0, ping, speed))
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, centered(st.dim.Render(sortNote(ping)), gridWidth(col3W(ping, speed))))
+}
+
+func centered(s string, w int) string {
+	return strings.Repeat(" ", max(0, (w-lipgloss.Width(s))/2)) + s
+}
+
+func uniqueSorted(working []endpointResult, key func(endpointResult) string) []string {
 	seen := make(map[string]struct{})
 	for _, r := range working {
 		if v := key(r); v != "" {
@@ -598,10 +697,7 @@ func uniqueSorted(working []endpointResult, key func(endpointResult) string, fla
 		vals = append(vals, v)
 	}
 	sort.Strings(vals)
-	for i, v := range vals {
-		vals[i] = withFlag(flagFor(v), v)
-	}
-	return strings.Join(vals, "  ")
+	return vals
 }
 
 // Set from -sweep-ports (flags.go), for the reason bestBy is a global: a run that
@@ -639,10 +735,8 @@ func speedTargets(results []endpointResult) []endpointResult {
 			out = append(out, r)
 		}
 	}
-	for _, p := range pools {
-		for _, r := range nodePicks(subnetEndpoints(working, p)) {
-			add(r)
-		}
+	for _, r := range consolePicks(working) {
+		add(r)
 	}
 	for _, r := range nodePicks(working) {
 		add(r)
@@ -654,15 +748,14 @@ func speedTargets(results []endpointResult) []endpointResult {
 func writeNodePicks(w io.Writer, working []endpointResult, ping, speed bool) {
 	picks := nodePicks(working)
 	fmt.Fprintf(w, "\n# Best endpoint per node (%s)\n", bestNote(ping))
-	fmt.Fprintf(w, nodePickRowFmt, "NODE", "ENDPOINT", "ENDPOINT PING", tunFields("TUN PING", "LOSS", ping), speedField("SPEED", speed), "SEEN AS", "NODE LOCATION")
-	for _, r := range picks {
-		fmt.Fprintf(w, nodePickRowFmt, exitColo(r.exit), r.endpoint, r.epPingStr(), tunFieldsOf(r, ping), speedField(speedStr(r.speed), speed), exitRegion(r.exit), exitColoLocation(r.exit))
-	}
+	writeRows(w, picks, ping, speed)
 }
 
 type phaseResult struct {
-	run     protoRun
-	results []endpointResult
+	run      protoRun
+	results  []endpointResult
+	ports    []int
+	portsSet string // the flag that fixed ports, empty when phase 1 found them
 }
 
 func writeToFile(path string, ph phaseResult, ping bool) error {

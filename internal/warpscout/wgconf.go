@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -85,11 +86,7 @@ func renderIface(o options, endpoint string, run protoRun) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "[Interface]\n")
-	if o.ipv6 {
-		fmt.Fprintf(&b, "Address = %s/128\n", warpAddressV6)
-	} else {
-		fmt.Fprintf(&b, "Address = %s/32\n", warpAddress)
-	}
+	fmt.Fprintf(&b, "Address = %s\n", ifaceAddress(o.ipv6))
 	fmt.Fprintf(&b, "PrivateKey = %s\n", warpPrivateKey)
 	if dns := confDNS(o); dns != "" {
 		fmt.Fprintf(&b, "DNS = %s\n", dns)
@@ -131,6 +128,13 @@ func renderIface(o options, endpoint string, run protoRun) string {
 	return b.String()
 }
 
+func ifaceAddress(ipv6 bool) string {
+	if ipv6 {
+		return warpAddressV6 + "/128"
+	}
+	return warpAddress + "/32"
+}
+
 // Routing a family the interface carries no address for only blackholes it, so
 // AllowedIPs follows -6 the same way Address does.
 func allowedIPs(ipv6 bool) string {
@@ -155,8 +159,13 @@ func writeConf(o options, endpoint string, run protoRun) error {
 }
 
 func renderConfFor(o options, endpoint string, run protoRun) ([]byte, error) {
-	if isMihomo(o.confType) {
+	switch o.confType {
+	case confTypeMihomo, confTypeMihomoJSON:
 		return renderMihomoConf(o, endpoint, run)
+	case confTypeXray:
+		return renderProxiesJSON(o, endpoint, run, xrayOutbound, xrayDialVia)
+	case confTypeSingBox:
+		return renderProxiesJSON(o, endpoint, run, singBoxEndpoint, singBoxDialVia)
 	}
 	if run.isMASQUE() {
 		return renderMasqueConf(endpoint, run.isH2())
@@ -168,12 +177,27 @@ const (
 	confTypeNative     = "native"
 	confTypeMihomo     = "mihomo"
 	confTypeMihomoJSON = "mihomo-json"
+	confTypeXray       = "xray"
+	confTypeSingBox    = "sing-box"
 )
 
-var confTypes = []string{confTypeNative, confTypeMihomo, confTypeMihomoJSON}
+var confTypes = []string{confTypeNative, confTypeMihomo, confTypeMihomoJSON, confTypeXray, confTypeSingBox}
 
-func isMihomo(confType string) bool {
-	return confType == confTypeMihomo || confType == confTypeMihomoJSON
+var chainFields = map[string]string{
+	confTypeMihomo:     "dialer-proxy",
+	confTypeMihomoJSON: "dialer-proxy",
+	confTypeXray:       "dialerProxy",
+	confTypeSingBox:    "detour",
+}
+
+func xrayNote(run protoRun) string {
+	if run.isMASQUE() {
+		return "MASQUE needs Xray-core v26.10.21 or newer"
+	}
+	if run.isAWG() || (outer != nil && outer.run.isAWG()) {
+		return "the amneziawg outbound only runs in 3x-ui, plain Xray has no AmneziaWG"
+	}
+	return ""
 }
 
 const (
@@ -225,10 +249,10 @@ func mihomoAddr(v4, v6 string, ipv6 bool) kv {
 	return kv{"ip", v4}
 }
 
-// mihomo lists proxies by name, so several warpscout configs pasted into one
+// mihomo, xray and sing-box all key proxies by name, so several warpscout configs pasted into one
 // file have to differ by protocol. The endpoint address stays out of it: the run
 // already picked the single best one, and the name would go stale on the next scan.
-func mihomoName(run protoRun) string {
+func proxyName(run protoRun) string {
 	switch run.kind {
 	case kindAWG, kindAWG31:
 		return "AWG WARP"
@@ -244,17 +268,17 @@ func mihomoName(run protoRun) string {
 // naming them is the only place the config says it is one ("AWG WARP OUTER" plus
 // "WG WARP-in-WARP", against a plain run's bare "WG WARP").
 const (
-	mihomoOuterSuffix = " OUTER"
-	mihomoChainSuffix = "-in-WARP"
+	outerSuffix = " OUTER"
+	chainSuffix = "-in-WARP"
 )
 
 func renderMihomoConf(o options, endpoint string, run protoRun) ([]byte, error) {
-	proxies, err := mihomoProxies(o, endpoint, run)
+	proxies, err := confProxies(o, endpoint, run, mihomoProxy, mihomoDialVia)
 	if err != nil {
 		return nil, err
 	}
 	if o.confType == confTypeMihomoJSON {
-		return mihomoJSON(proxies)
+		return proxiesJSON(proxies)
 	}
 
 	var b strings.Builder
@@ -265,9 +289,25 @@ func renderMihomoConf(o options, endpoint string, run protoRun) ([]byte, error) 
 	return []byte(b.String()), nil
 }
 
-func mihomoProxies(o options, endpoint string, run protoRun) ([][]kv, error) {
+func renderProxiesJSON(o options, endpoint string, run protoRun, build proxyBuilder, via dialVia) ([]byte, error) {
+	proxies, err := confProxies(o, endpoint, run, build, via)
+	if err != nil {
+		return nil, err
+	}
+	return proxiesJSON(proxies)
+}
+
+type proxyBuilder func(o options, name, endpoint string, run protoRun, mtu int, dns []string) ([]kv, error)
+
+type dialVia func(inner []kv, outerName string) []kv
+
+func mihomoDialVia(inner []kv, outerName string) []kv {
+	return append(inner, kv{"dialer-proxy", quoted(outerName)})
+}
+
+func confProxies(o options, endpoint string, run protoRun, build proxyBuilder, via dialVia) ([][]kv, error) {
 	if outer == nil {
-		p, err := mihomoProxy(o, mihomoName(run), endpoint, run, o.mtu, confDNSList(o))
+		p, err := build(o, proxyName(run), endpoint, run, o.mtu, confDNSList(o))
 		if err != nil {
 			return nil, err
 		}
@@ -277,22 +317,22 @@ func mihomoProxies(o options, endpoint string, run protoRun) ([][]kv, error) {
 	// mihomo expresses the chain itself: the outer tunnel is a proxy of its own
 	// and the inner one dials through it. The outer carries no DNS - it is only
 	// the carrier, and the resolvers belong at the end of the chain.
-	outerName := mihomoName(outer.run) + mihomoOuterSuffix
+	outerName := proxyName(outer.run) + outerSuffix
 	var op []kv
 	err := withOuterKeys(func() error {
 		var err error
-		op, err = mihomoProxy(o, outerName, outer.endpoint, outer.run, o.mtu, nil)
+		op, err = build(o, outerName, outer.endpoint, outer.run, o.mtu, nil)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	inner, err := mihomoProxy(o, mihomoName(run)+mihomoChainSuffix, endpoint, run, nestedMTU(o.mtu), confDNSList(o))
+	inner, err := build(o, proxyName(run)+chainSuffix, endpoint, run, nestedMTU(o.mtu), confDNSList(o))
 	if err != nil {
 		return nil, err
 	}
-	return [][]kv{op, append(inner, kv{"dialer-proxy", quoted(outerName)})}, nil
+	return [][]kv{op, via(inner, outerName)}, nil
 }
 
 // The list-of-maps case wants "- " on the first key of each item and blanks
@@ -332,7 +372,7 @@ func yamlScalar(v any) string {
 // Go maps have no order, so the JSON is written from the same []kv the YAML is
 // rather than through map[string]any: the fields come out in the order
 // mihomoProxy builds them, the same one -conf-type mihomo prints.
-func mihomoJSON(proxies [][]kv) ([]byte, error) {
+func proxiesJSON(proxies [][]kv) ([]byte, error) {
 	var b strings.Builder
 	b.WriteString("[\n  ")
 	for i, p := range proxies {
@@ -413,14 +453,22 @@ func nestedMTU(mtu int) int {
 	return mtu - nestedOverhead
 }
 
-func mihomoProxy(o options, name, endpoint string, run protoRun, mtu int, dns []string) ([]kv, error) {
+func splitEndpoint(endpoint string) (string, int, error) {
 	host, portStr, err := net.SplitHostPort(endpoint)
 	if err != nil {
-		return nil, fmt.Errorf("endpoint %q: %w", endpoint, err)
+		return "", 0, fmt.Errorf("endpoint %q: %w", endpoint, err)
 	}
 	port, err := strconv.Atoi(portStr)
 	if err != nil {
-		return nil, fmt.Errorf("endpoint %q: %w", endpoint, err)
+		return "", 0, fmt.Errorf("endpoint %q: %w", endpoint, err)
+	}
+	return host, port, nil
+}
+
+func mihomoProxy(o options, name, endpoint string, run protoRun, mtu int, dns []string) ([]kv, error) {
+	host, port, err := splitEndpoint(endpoint)
+	if err != nil {
+		return nil, err
 	}
 
 	p, err := mihomoPeer(run, o.ipv6, host, port)
@@ -441,7 +489,7 @@ func mihomoProxy(o options, name, endpoint string, run protoRun, mtu int, dns []
 func mihomoPeer(run protoRun, ipv6 bool, host string, port int) ([]kv, error) {
 	if run.isMASQUE() {
 		if masqueAcct == nil {
-			return nil, fmt.Errorf("no MASQUE device in the account file")
+			return nil, errNoMasqueDevice
 		}
 		pub, err := pemBody(masqueAcct.PeerPublicKey)
 		if err != nil {
@@ -506,6 +554,131 @@ func mihomoPeer(run protoRun, ipv6 bool, host string, port int) ([]kv, error) {
 		}
 	}
 	return append(p, kv{"amnezia-wg-option", awg}), nil
+}
+
+var errNoMasqueDevice = errors.New("no MASQUE device in the account file")
+
+func xrayOutbound(o options, name, endpoint string, run protoRun, mtu int, dns []string) ([]kv, error) {
+	if run.isMASQUE() {
+		return xrayMasque(o, name, endpoint, run, dns)
+	}
+	if mtu == 0 {
+		mtu = tunnelMTU
+	}
+	peer := []kv{
+		{"publicKey", warpPublicKey},
+		{"endpoint", endpoint},
+		{"allowedIPs", []string{allowedIPs(o.ipv6)}},
+		{"keepAlive", keepalive},
+	}
+	if !run.isAWG() {
+		s := []kv{
+			{"secretKey", warpPrivateKey},
+			{"address", []string{ifaceAddress(o.ipv6)}},
+			{"peers", [][]kv{peer}},
+			{"mtu", mtu},
+		}
+		if len(dns) > 0 {
+			s = append(s, kv{"remoteDNS", dns})
+		}
+		return []kv{{"tag", quoted(name)}, {"protocol", "wireguard"}, {"settings", s}}, nil
+	}
+
+	// 3x-ui's own outbound, run by the panel beside Xray. Its form defaults
+	// s1-s4 and h1-h4 to values WARP rejects and turns cookies off, so every
+	// field WARP depends on is written out.
+	s := []kv{
+		{"mtu", mtu},
+		{"secretKey", warpPrivateKey},
+		{"address", []string{ifaceAddress(o.ipv6)}},
+		{"jc", awgJc}, {"jmin", awgJmin}, {"jmax", awgJmax},
+		{"s1", 0}, {"s2", 0}, {"s3", 0}, {"s4", 0},
+		{"h1", "1"}, {"h2", "2"}, {"h3", "3"}, {"h4", "4"},
+	}
+	if awgI1 != "" {
+		s = append(s, kv{"i1", awgI1})
+	}
+	if run.isAWG31() {
+		for _, r := range awg31Ranges {
+			if r.value != "" {
+				s = append(s, kv{strings.ToLower(r.conf[:1]) + r.conf[1:], r.value})
+			}
+		}
+	}
+	s = append(s,
+		kv{"randomTrailers", run.isAWG31() && awgRandomTrailers},
+		kv{"disableCookies", run.isAWG31() && awgDisableCookies},
+		kv{"peers", [][]kv{peer}},
+	)
+	return []kv{{"tag", quoted(name)}, {"protocol", "amneziawg"}, {"settings", s}}, nil
+}
+
+func xrayMasque(o options, name, endpoint string, run protoRun, dns []string) ([]kv, error) {
+	if masqueAcct == nil {
+		return nil, errNoMasqueDevice
+	}
+	host, port, err := splitEndpoint(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	addr := masqueAcct.IPv4
+	if o.ipv6 {
+		addr = masqueAcct.IPv6
+	}
+	// Xray picks HTTP/2 only when alpn names h2 and not h3.
+	alpn := "h3"
+	if run.isH2() {
+		alpn = "h2"
+	}
+	s := []kv{{"address", host}, {"port", port}}
+	if len(dns) > 0 {
+		s = append(s, kv{"remoteDNS", dns})
+	}
+	stream := []kv{
+		{"method", "masque"},
+		{"security", "tls"},
+		{"tlsSettings", []kv{{"serverName", masqueSNI}, {"alpn", []string{alpn}}}},
+		{"masqueSettings", []kv{{"warp", []kv{
+			{"privateKey", masqueAcct.PrivateKey},
+			{"publicKey", masqueAcct.PeerPublicKey},
+			{"address", []string{addr}},
+		}}}},
+	}
+	return []kv{{"tag", quoted(name)}, {"protocol", "masque"}, {"settings", s}, {"streamSettings", stream}}, nil
+}
+
+func xrayDialVia(inner []kv, outerName string) []kv {
+	return append(inner, kv{"streamSettings", []kv{{"sockopt", []kv{{"dialerProxy", quoted(outerName)}}}}})
+}
+
+// sing-box takes resolvers in its own dns section, not on the endpoint.
+func singBoxEndpoint(o options, name, endpoint string, run protoRun, mtu int, _ []string) ([]kv, error) {
+	host, port, err := splitEndpoint(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if mtu == 0 {
+		mtu = tunnelMTU
+	}
+	peer := []kv{
+		{"address", host},
+		{"port", port},
+		{"public_key", warpPublicKey},
+		{"allowed_ips", []string{allowedIPs(o.ipv6)}},
+		{"persistent_keepalive_interval", keepalive},
+	}
+	return []kv{
+		{"type", "wireguard"},
+		{"tag", quoted(name)},
+		{"mtu", mtu},
+		{"address", []string{ifaceAddress(o.ipv6)}},
+		{"private_key", warpPrivateKey},
+		{"peers", [][]kv{peer}},
+	}, nil
+}
+
+func singBoxDialVia(inner []kv, outerName string) []kv {
+	return append(inner, kv{"detour", quoted(outerName)})
 }
 
 func pemBody(key string) (string, error) {

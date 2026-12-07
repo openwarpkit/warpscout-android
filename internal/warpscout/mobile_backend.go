@@ -1,6 +1,7 @@
 package warpscout
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -460,7 +461,7 @@ func (b *MobileBackend) RenderConfig(input core.Account, endpoint core.EndpointR
 		if scan.Protocol != core.ProtocolMASQUEH2 {
 			scan.Protocol = core.ProtocolMASQUEH3
 		}
-	case core.ConfigMihomo:
+	case core.ConfigMihomo, core.ConfigXray, core.ConfigSingBox:
 	default:
 		return "", mobileFailure("invalid_config_format", fmt.Errorf("unsupported format %q", format), false)
 	}
@@ -468,8 +469,12 @@ func (b *MobileBackend) RenderConfig(input core.Account, endpoint core.EndpointR
 	if err != nil {
 		return "", err
 	}
-	if format == core.ConfigMihomo {
-		opts.confType = confTypeMihomo
+	switch format {
+	case core.ConfigMihomo, core.ConfigXray, core.ConfigSingBox:
+		opts.confType = string(format)
+		if err := configProtocolError(opts); err != nil {
+			return "", mobileFailure("invalid_config_format", err, false)
+		}
 	}
 	a, err := mobileAccount(input)
 	if err != nil {
@@ -739,8 +744,36 @@ func resetMobileState() {
 	masqueSNI = masqueDefaultSNI
 }
 
+func mobileRankPing(ping time.Duration) time.Duration {
+	if ping <= 0 {
+		return time.Duration(1<<63 - 1)
+	}
+	return ping
+}
+
+func lessMobileEndpoint(a, b endpointResult) bool {
+	ping := func(r endpointResult) time.Duration {
+		d := r.tunPing
+		if d <= 0 {
+			d = r.epPing
+		}
+		return mobileRankPing(d).Round(100 * time.Microsecond)
+	}
+	rtt := cmp.Or(cmp.Compare(ping(a), ping(b)), cmp.Compare(mobileRankPing(a.epPing), mobileRankPing(b.epPing)))
+	loss := cmp.Compare(a.loss, b.loss)
+	speed := cmp.Compare(b.speed, a.speed)
+	address := strings.Compare(a.endpoint, b.endpoint)
+	if a.telegramDCCount != nil || b.telegramDCCount != nil {
+		return cmp.Or(cmp.Compare(b.telegramCount(), a.telegramCount()), rtt, loss, speed, address) < 0
+	}
+	if bestBy == bestKeySpeed && speed != 0 {
+		return speed < 0
+	}
+	return cmp.Or(loss, rtt, address) < 0
+}
+
 func mobileResults(results []endpointResult) []core.EndpointResult {
-	ordered := append(workingSorted(results), tornSorted(results)...)
+	ordered := append(filterSorted(results, endpointResult.working, lessMobileEndpoint), filterSorted(results, endpointResult.tornDown, lessMobileEndpoint)...)
 	out := make([]core.EndpointResult, 0, len(ordered))
 	for _, result := range ordered {
 		out = append(out, mobileEndpoint(result))
@@ -885,22 +918,13 @@ func (e *mobileEmitter) Emit(message tea.Msg) {
 		e.completed++
 		event.Completed = e.completed
 	case foundMsg:
-		endpoint := core.EndpointResult{
-			TelegramDCCount:   value.result.telegramDCCount,
-			TelegramDCReplies: value.result.telegramDCReplies,
-			Telegram:          value.result.telegram,
-			Endpoint:          value.endpoint,
-			Region:            value.exit,
-			Node:              value.colo,
-			EndpointPingMS:    durationMilliseconds(value.epPing),
-			TunnelPingMS:      durationMilliseconds(value.tunPing),
-			LossPercent:       float64(value.loss) * 100,
-			Working:           true,
-			Durable:           !value.torn,
-		}
+		endpoint := mobileEndpoint(value.result)
 		event.Type = "endpoint"
 		event.Endpoint = &endpoint
 	case speedMsg:
+		if value.measuring {
+			return
+		}
 		event.Type = "speed"
 		event.Message = value.endpoint
 		endpoint := core.EndpointResult{Endpoint: value.endpoint, SpeedMbps: value.mbps}

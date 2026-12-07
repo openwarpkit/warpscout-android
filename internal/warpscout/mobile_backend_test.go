@@ -1,6 +1,7 @@
 package warpscout
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -175,6 +176,12 @@ func TestMobileRenderConfigFormats(t *testing.T) {
 		{"selected-i1", core.ScanOptions{Protocol: core.ProtocolAWG, AWGI1: findJunkI1Second, AWGAutoI1: new(true)}, core.ConfigAmneziaWG, []string{"I1 = " + findJunkI1Second}},
 		{"usque", core.ScanOptions{Protocol: core.ProtocolMASQUEH3}, core.ConfigUSQUE, []string{`"endpoint_v4": "188.114.96.1"`, `"access_token": "masque-token"`}},
 		{"mihomo", core.ScanOptions{Protocol: core.ProtocolAWG}, core.ConfigMihomo, []string{"proxies:", "type: wireguard", "peers:", "persistent-keepalive: 25", "amnezia-wg-option:"}},
+		{"xray-wg", core.ScanOptions{Protocol: core.ProtocolWG}, core.ConfigXray, []string{`"protocol": "wireguard"`}},
+		{"xray-awg", core.ScanOptions{Protocol: core.ProtocolAWG}, core.ConfigXray, []string{`"protocol": "amneziawg"`}},
+		{"xray-chain", core.ScanOptions{Protocol: core.ProtocolAWG31, ThroughEndpoint: "192.0.2.1:2408", InnerProtocol: core.ProtocolWG}, core.ConfigXray, []string{"outer-private", "dialerProxy", "randomTrailers"}},
+		{"xray-h2", core.ScanOptions{Protocol: core.ProtocolMASQUEH2}, core.ConfigXray, []string{`"protocol": "masque"`, `"h2"`}},
+		{"xray-h3", core.ScanOptions{Protocol: core.ProtocolMASQUEH3}, core.ConfigXray, []string{`"protocol": "masque"`, `"h3"`}},
+		{"sing-box-chain", core.ScanOptions{Protocol: core.ProtocolWG, ThroughEndpoint: "192.0.2.1:2408", InnerProtocol: core.ProtocolWG}, core.ConfigSingBox, []string{"outer-private", "detour", `"type": "wireguard"`}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -182,12 +189,35 @@ func TestMobileRenderConfigFormats(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if test.format == core.ConfigXray || test.format == core.ConfigSingBox {
+				var entries []map[string]any
+				expected := 1
+				if test.options.ThroughEndpoint != "" {
+					expected = 2
+				}
+				if err := json.Unmarshal([]byte(config), &entries); err != nil || len(entries) != expected {
+					t.Fatalf("expected %d JSON entries, got %d: %v", expected, len(entries), err)
+				}
+			}
 			for _, value := range test.contains {
 				if !strings.Contains(config, value) {
 					t.Fatalf("config does not contain %q:\n%s", value, config)
 				}
 			}
 		})
+	}
+	for _, invalid := range []struct {
+		format  core.ConfigFormat
+		options core.ScanOptions
+	}{
+		{core.ConfigSingBox, core.ScanOptions{Protocol: core.ProtocolAWG}},
+		{core.ConfigSingBox, core.ScanOptions{Protocol: core.ProtocolMASQUEH2}},
+		{core.ConfigSingBox, core.ScanOptions{Protocol: core.ProtocolWG, DNS: []string{"192.0.2.1"}}},
+		{core.ConfigSingBox, core.ScanOptions{Protocol: core.ProtocolWG, ThroughEndpoint: "192.0.2.1:2408", InnerProtocol: core.ProtocolAWG}},
+		{core.ConfigXray, core.ScanOptions{Protocol: core.ProtocolWG, ThroughEndpoint: "192.0.2.1:2408", InnerProtocol: core.ProtocolAWG31}},
+	} {
+		_, err := backend.RenderConfig(account, endpoint, invalid.options, invalid.format)
+		assertCoreError(t, err, "invalid_config_format")
 	}
 	for _, protocol := range []core.Protocol{core.ProtocolAWG, core.ProtocolAWG31} {
 		config, err := backend.RenderConfig(account, endpoint, core.ScanOptions{Protocol: protocol, AWGI1: i1Keyword}, core.ConfigAmneziaWG)
